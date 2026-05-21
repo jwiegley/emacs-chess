@@ -216,16 +216,15 @@ Each alist has keys `id' and `params'."
       ;; Strip the leading "chess " prefix that chess-network adds to match/setup
       ;; messages so the BOT property stays clean: ":BOT: chess match URL"
       ;; instead of ":BOT: chess chess match URL".
-      ;; For match/accept, replace the player name with the public feed URL so
-      ;; the recipient can identify and poll our feed unambiguously.
+      ;; For match, replace the player name with the public feed URL so
+      ;; the recipient knows which feed to poll for subsequent moves.
       (let* ((raw (string-trim-right (car args) "\n"))
              (params (if (string-prefix-p "chess " raw)
                          (substring raw 6)
                        raw))
              (params (if (and org-social-my-public-url
-                              (or (string-prefix-p "match " params)
-                                  (string-prefix-p "accept " params)))
-                         (concat (car (split-string params)) " " org-social-my-public-url)
+                              (string-prefix-p "match " params))
+                         (concat "match " org-social-my-public-url)
                        params))
              (new-id (chess-org-social--publish params nil)))
         (when new-id
