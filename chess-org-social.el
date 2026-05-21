@@ -1,6 +1,12 @@
-;;; chess-org-social.el --- Play chess over Org Social.  -*- lexical-binding: t; -*-
+;;; chess-org-social.el --- Play chess over Org Social  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024 Free Software Foundation, Inc.
+
+;; Author: Andros Fenollosa <andros@fenollosa.email>
+;; Version: 0.1.0
+;; Package-Requires: ((emacs "25.1") (chess "2.0"))
+;; Keywords: games, chess, network
+;; URL: https://github.com/jwiegley/emacs-chess
 
 ;; This is free software; you can redistribute it and/or modify it under
 ;; the terms of the GNU General Public License as published by the Free
@@ -47,6 +53,8 @@
 (declare-function org-social-parser--get-my-profile "org-social-parser")
 (declare-function org-social-file--new-bot-post "org-social-file")
 (declare-function org-social-file--save "org-social-file")
+(declare-function org-social-file--is-vfile-p "org-social-file")
+(declare-function org-social-file--get-local-file-path "org-social-file")
 (defvar org-social-file)
 (defvar org-social-my-public-url)
 
@@ -94,19 +102,29 @@ Returns the feed URL of the chosen follow."
     (unless follows
       (user-error "%s" (chess-string 'org-social-no-follows)))
     (let* ((candidates (mapcar (lambda (f)
-                                 (cons (format "%s  %s"
-                                               (or (alist-get 'name f) "?")
-                                               (alist-get 'url f))
-                                       (alist-get 'url f)))
+                                 (let* ((url  (alist-get 'url f))
+                                        (nick (and url
+                                                   (string-match
+                                                    "/\\([^/]+\\)/social\\.org\\'" url)
+                                                   (match-string 1 url))))
+                                   (cons (or nick url) url)))
                                follows))
            (choice (completing-read (chess-string 'org-social-select-opponent)
                                     (mapcar #'car candidates)
                                     nil t)))
       (cdr (assoc choice candidates)))))
 
+(defun chess-org-social--local-file ()
+  "Return the local path of the social.org file.
+Resolves vfile URLs to their local cache path."
+  (if (and (fboundp 'org-social-file--is-vfile-p)
+           (org-social-file--is-vfile-p org-social-file))
+      (org-social-file--get-local-file-path org-social-file)
+    org-social-file))
+
 (defun chess-org-social--last-inserted-id ()
   "Return the ID (heading timestamp) of the most recently inserted post."
-  (with-current-buffer (find-file-noselect org-social-file)
+  (with-current-buffer (find-file-noselect (chess-org-social--local-file))
     (save-excursion
       (goto-char (point-max))
       (when (re-search-backward
@@ -121,10 +139,13 @@ Returns the new post ID."
   (let ((reply-url (when chess-org-social-opponent-last-id
                      chess-org-social-opponent-url))
         (reply-id chess-org-social-opponent-last-id))
-    (org-social-file--new-bot-post "chess" bot-params reply-url reply-id)
-    (when body
-      (insert body "\n"))
-    (org-social-file--save)
+    (save-window-excursion
+      (org-social-file--new-bot-post "chess" bot-params reply-url reply-id)
+      (when body
+        (with-current-buffer (find-file-noselect (chess-org-social--local-file))
+          (insert body "\n")))
+      (with-current-buffer (find-file-noselect (chess-org-social--local-file))
+        (org-social-file--save)))
     (chess-message 'org-social-published)
     (chess-org-social--last-inserted-id)))
 
@@ -156,7 +177,7 @@ Each alist has keys `id' and `params'."
           (last (with-current-buffer engine-buf chess-org-social-opponent-last-id)))
       (when url
         (url-retrieve
-         url
+         (concat url "?t=" (number-to-string (truncate (float-time))))
          (lambda (_status buf last-id)
            (when (buffer-live-p buf)
              (goto-char (point-min))
@@ -185,53 +206,58 @@ Each alist has keys `id' and `params'."
 
 (defun chess-org-social-handler (game event &rest args)
   "Handle chess engine EVENT for GAME over Org Social."
-  (unless chess-engine-handling-event
-    (cond
-     ((eq event 'initialize)
-      (chess-org-social--require-client)
-      (set (make-local-variable 'chess-org-social-opponent-url)
-           (chess-org-social--select-opponent))
-      (set (make-local-variable 'chess-org-social-opponent-last-id) nil)
-      (set (make-local-variable 'chess-org-social-my-last-id) nil)
-      (let ((buf (current-buffer)))
-        (set (make-local-variable 'chess-org-social-poll-timer)
-             (run-at-time chess-org-social-poll-interval
-                          chess-org-social-poll-interval
-                          #'chess-org-social--poll buf)))
-      (chess-message 'org-social-waiting chess-org-social-poll-interval)
-      t)
+  (cond
+   ;; 'send must run even when chess-engine-handling-event is t, because
+   ;; chess-engine-command sets that flag before dispatching any event,
+   ;; including the 'send triggered by chess-network-handler inside 'match.
+   ((eq event 'send)
+    ;; Strip the leading "chess " prefix that chess-network adds to match/setup
+    ;; messages so the BOT property stays clean: ":BOT: chess match URL"
+    ;; instead of ":BOT: chess chess match URL".
+    ;; For match, replace the player name with the public feed URL so
+    ;; the recipient knows which feed to poll for subsequent moves.
+    (let* ((raw (string-trim-right (car args) "\n"))
+           (params (if (string-prefix-p "chess " raw)
+                       (substring raw 6)
+                     raw))
+           (params (if (and org-social-my-public-url
+                            (string-prefix-p "match " params))
+                       (concat "match " org-social-my-public-url)
+                     params))
+           (new-id (chess-org-social--publish params nil)))
+      (when new-id
+        (setq chess-org-social-my-last-id new-id))))
 
-     ((eq event 'ready)
-      (chess-game-run-hooks game 'announce-autosave)
-      t)
+   (chess-engine-handling-event nil)
 
-     ((eq event 'match)
-      (chess-network-handler game 'match))
+   ((eq event 'initialize)
+    (chess-org-social--require-client)
+    (set (make-local-variable 'chess-org-social-opponent-url)
+         (chess-org-social--select-opponent))
+    (set (make-local-variable 'chess-org-social-opponent-last-id) nil)
+    (set (make-local-variable 'chess-org-social-my-last-id) nil)
+    (let ((buf (current-buffer)))
+      (set (make-local-variable 'chess-org-social-poll-timer)
+           (run-at-time chess-org-social-poll-interval
+                        chess-org-social-poll-interval
+                        #'chess-org-social--poll buf)))
+    (chess-message 'org-social-waiting chess-org-social-poll-interval)
+    t)
 
-     ((eq event 'destroy)
-      (when (timerp chess-org-social-poll-timer)
-        (cancel-timer chess-org-social-poll-timer)))
+   ((eq event 'ready)
+    (chess-game-run-hooks game 'announce-autosave)
+    (chess-network-handler game 'match)
+    t)
 
-     ((eq event 'send)
-      ;; Strip the leading "chess " prefix that chess-network adds to match/setup
-      ;; messages so the BOT property stays clean: ":BOT: chess match URL"
-      ;; instead of ":BOT: chess chess match URL".
-      ;; For match, replace the player name with the public feed URL so
-      ;; the recipient knows which feed to poll for subsequent moves.
-      (let* ((raw (string-trim-right (car args) "\n"))
-             (params (if (string-prefix-p "chess " raw)
-                         (substring raw 6)
-                       raw))
-             (params (if (and org-social-my-public-url
-                              (string-prefix-p "match " params))
-                         (concat "match " org-social-my-public-url)
-                       params))
-             (new-id (chess-org-social--publish params nil)))
-        (when new-id
-          (setq chess-org-social-my-last-id new-id))))
+   ((eq event 'match)
+    (chess-network-handler game 'match))
 
-     (t
-      (apply #'chess-network-handler game event args)))))
+   ((eq event 'destroy)
+    (when (timerp chess-org-social-poll-timer)
+      (cancel-timer chess-org-social-poll-timer)))
+
+   (t
+    (apply #'chess-network-handler game event args))))
 
 ;;;###autoload
 (defun chess-org-social ()
