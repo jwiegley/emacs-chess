@@ -76,6 +76,7 @@ structured for use as a library, and also how to use it as a client.
 * Engines::                     Internal and external chess-playing engines
 * Chess Session::               Tying it all together
 * Internet Chess Servers::      Playing chess with other people
+* Playing via IRC::             Peer-to-peer chess over IRC
 * Concept Index::
 * Function and Variable Index::
 * Key Index::
@@ -2025,7 +2026,7 @@ prompt for an engine module.  The module name has the common
 prefix @samp{chess-} stripped.  So you enter @samp{gnuchess}
 to indicate you'd like to play against the @code{chess-gnuchess} module.
 
-@node Internet Chess Servers, Concept Index, Chess Session, Top
+@node Internet Chess Servers, Playing via IRC, Chess Session, Top
 @chapter Internet Chess Servers
 
 Based on the services provided above, there is also a special mode
@@ -2412,7 +2413,66 @@ displaying the last position in the game, the chessboard display
 will automaticall update to reflect the new position and show
 the last move in the mode line.
 
-@node Concept Index, Function and Variable Index, Internet Chess Servers, Top
+@node Playing via IRC, Concept Index, Internet Chess Servers, Top
+@chapter Playing via IRC
+@cindex IRC
+
+The @code{chess-irc} module lets two Emacs Chess users play against each
+other using IRC private messages as the transport layer.  No central chess
+server is needed: the chess-network protocol (moves, draw offers, takeback
+requests, etc.@:) is carried inside @code{PRIVMSG} commands between two IRC
+nicks.
+
+@section Connecting
+
+To start a game over IRC, use:
+
+@deffn Command chess-irc &optional server port nick
+Connect to an IRC server and start a chess session.
+
+@var{server} defaults to the value of @code{chess-irc-server}
+(@code{irc.libera.chat} by default).  @var{port} defaults to
+@code{chess-irc-port} (6667).  @var{nick} defaults to
+@code{chess-irc-nick} (your login name).
+
+Once connected, you will see a message informing you that the engine is
+waiting for an opponent.  Either wait for your opponent to send you a
+@code{chess match} challenge via @code{/msg}, or call
+@kbd{M-x chess-irc-engage} to challenge them yourself.
+@end deffn
+
+@section Challenging an opponent
+
+@deffn Command chess-irc-engage
+Prompt for the IRC nick of the user to challenge and send a match request.
+This is useful when you know who you want to play against in advance.
+@end deffn
+
+@section Configuration
+
+@defopt chess-irc-server
+The IRC server to connect to.  Default is @code{"irc.libera.chat"}.
+@end defopt
+
+@defopt chess-irc-port
+The TCP port of the IRC server.  Default is @code{6667}.
+@end defopt
+
+@defopt chess-irc-nick
+The IRC nick to use.  Defaults to your operating-system login name.
+@end defopt
+
+@section Protocol details
+
+Moves and game-control messages are sent as standard IRC @code{PRIVMSG}
+commands.  If the remote player uses CTCP CHESS encapsulation (messages
+wrapped in @samp{^ACHESS @dots{}^A}), the module detects this
+automatically and switches to the same format for outgoing messages.
+
+The module responds to server @code{PING} messages to keep the connection
+alive.
+
+@node Concept Index, Function and Variable Index, Playing via IRC, Top
 @unnumbered Concept Index
 
 @printindex cp
