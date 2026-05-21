@@ -169,6 +169,12 @@ Each alist has keys `id' and `params'."
                               (or (null last-id) (string> post-id last-id)))
                      (with-current-buffer buf
                        (setq chess-org-social-opponent-last-id post-id)
+                       ;; When receiving "match <url>", auto-set opponent URL
+                       ;; so the challenger's feed is polled for subsequent moves.
+                       (when (string-prefix-p "match " params)
+                         (let ((feed-url (cadr (split-string params))))
+                           (when (and feed-url (string-prefix-p "http" feed-url))
+                             (setq chess-org-social-opponent-url feed-url))))
                        ;; Reconstruct "chess match ..." for chess-network regexp matching
                        (let ((msg (if (string-prefix-p "match " params)
                                       (concat "chess " params "\n")
@@ -208,12 +214,19 @@ Each alist has keys `id' and `params'."
 
      ((eq event 'send)
       ;; Strip the leading "chess " prefix that chess-network adds to match/setup
-      ;; messages so the BOT property stays clean: ":BOT: chess match Name"
-      ;; instead of ":BOT: chess chess match Name".
+      ;; messages so the BOT property stays clean: ":BOT: chess match URL"
+      ;; instead of ":BOT: chess chess match URL".
+      ;; For match/accept, replace the player name with the public feed URL so
+      ;; the recipient can identify and poll our feed unambiguously.
       (let* ((raw (string-trim-right (car args) "\n"))
              (params (if (string-prefix-p "chess " raw)
                          (substring raw 6)
                        raw))
+             (params (if (and org-social-my-public-url
+                              (or (string-prefix-p "match " params)
+                                  (string-prefix-p "accept " params)))
+                         (concat (car (split-string params)) " " org-social-my-public-url)
+                       params))
              (new-id (chess-org-social--publish params nil)))
         (when new-id
           (setq chess-org-social-my-last-id new-id))))
