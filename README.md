@@ -29,6 +29,15 @@ To play on an Internet Chess Server like freechess.org:
 
     M-x chess-ics
 
+To play against another Emacs Chess user over IRC:
+
+    M-x chess-irc
+
+You will be prompted for an IRC server (default: `irc.libera.chat`), port and
+nick.  Once connected, either wait for your opponent to send you a challenge
+via `/msg yournick chess match Name`, or call `M-x chess-irc-engage` to
+challenge them yourself.
+
 ## Other features
 
 - **PGN editing**: `chess-pgn-mode` provides a major mode for browsing and
