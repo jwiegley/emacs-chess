@@ -169,7 +169,11 @@ Each alist has keys `id' and `params'."
                               (or (null last-id) (string> post-id last-id)))
                      (with-current-buffer buf
                        (setq chess-org-social-opponent-last-id post-id)
-                       (chess-engine-submit nil (concat params "\n")))))))))
+                       ;; Reconstruct "chess match ..." for chess-network regexp matching
+                       (let ((msg (if (string-prefix-p "match " params)
+                                      (concat "chess " params "\n")
+                                    (concat params "\n"))))
+                         (chess-engine-submit nil msg)))))))))
          (list engine-buf last)
          t t)))))
 
@@ -203,8 +207,14 @@ Each alist has keys `id' and `params'."
         (cancel-timer chess-org-social-poll-timer)))
 
      ((eq event 'send)
-      (let* ((msg (string-trim-right (car args) "\n"))
-             (new-id (chess-org-social--publish msg nil)))
+      ;; Strip the leading "chess " prefix that chess-network adds to match/setup
+      ;; messages so the BOT property stays clean: ":BOT: chess match Name"
+      ;; instead of ":BOT: chess chess match Name".
+      (let* ((raw (string-trim-right (car args) "\n"))
+             (params (if (string-prefix-p "chess " raw)
+                         (substring raw 6)
+                       raw))
+             (new-id (chess-org-social--publish params nil)))
         (when new-id
           (setq chess-org-social-my-last-id new-id))))
 
