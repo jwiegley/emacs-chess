@@ -93,6 +93,9 @@
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
+      (set (make-local-variable 'chess-irc-server) chess-irc-server)
+      (set (make-local-variable 'chess-irc-port) chess-irc-port)
+      (set (make-local-variable 'chess-irc-nick) chess-irc-nick)
       (chess-message 'irc-connecting chess-irc-server chess-irc-port)
       (let ((engine (current-buffer)) proc)
 	(with-current-buffer (generate-new-buffer " *chess-irc*")
@@ -213,9 +216,14 @@ and NICK to `chess-irc-nick'."
 
 (defun chess-irc-engage ()
   "Initiate a chess match request with an IRC user.
-Prompt for the opponent's IRC nick and send a match challenge."
+Prompt for the opponent's IRC nick and send a match challenge.
+Can be called from the chessboard display buffer or the engine buffer."
   (interactive)
-  (chess-engine-command nil 'match))
+  (let* ((game (chess-module-game nil))
+	 (engine (and game (chess-game-data game 'engine))))
+    (if engine
+	(chess-engine-command engine 'match)
+      (user-error "No chess-irc engine found — run M-x chess-irc first"))))
 
 (provide 'chess-irc)
 
