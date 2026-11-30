@@ -42,6 +42,7 @@
 ;; To play against another human on a different machine running GNU Emacs,
 ;; type `C-u M-x chess RET network RET'.
 ;; To play on one of the internet chess servers, type `M-x chess-ics'.
+;; To play against another Emacs user over IRC, type `M-x chess-irc'.
 ;;
 ;; If you'd like to view or edit Portable Game Notation (PGN) files,
 ;; `chess-pgn-mode' provides a text-mode derived mode which can display the
@@ -105,7 +106,7 @@ not available."
     chess-autosave
     chess-clock
     ;;chess-kibitz   jww (2002-04-30): not fully supported yet
-    ;;chess-chat
+    chess-chat
     )
   "Modules to be used when starting a chess session.
 A sublist indicates a series of alternatives, if the first is not
