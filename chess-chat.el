@@ -21,33 +21,50 @@
 
 ;;; Commentary:
 
-;; RET is used to send each chat line.
+;; Press " (or ') on the chessboard to open the *Chat* buffer, type a
+;; line and press RET to send it to your opponent.  Lines received from
+;; the opponent are prefixed with "> ".
 
 ;;; Code:
 
 (require 'chess-module)
 
-(defvar chess-chat-input-last nil)
+(defvar chess-engine-handling-event)
+
+(defvar chess-chat-input-last nil
+  "Marker at the start of the line being typed in the chat buffer.")
 
 (make-variable-buffer-local 'chess-chat-input-last)
 
+(defvar chess-chat-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map [return] #'chess-chat-send)
+    (define-key map [(control ?m)] #'chess-chat-send)
+    map)
+  "Keymap for `chess-chat-mode'.")
+
 (define-derived-mode chess-chat-mode text-mode "Chat"
-  "A mode for editing chess annotations."
+  "A mode for chatting with your opponent."
   (set-buffer-modified-p nil)
-  (setq chess-chat-input-last (copy-marker (point-max) t))
-  (let ((map (current-local-map)))
-    (define-key map [return] 'chess-chat-send)
-    (define-key map [(control ?m)] 'chess-chat-send)))
+  ;; The marker must not advance while the user types after it.
+  (setq chess-chat-input-last (copy-marker (point-max))))
 
 (defun chess-chat-send ()
+  "Send the line being typed to the opponent."
   (interactive)
-  (chess-game-run-hooks chess-module-game 'chat
-			(buffer-substring-no-properties
-			 chess-chat-input-last (point-max)))
-  (set-marker chess-chat-input-last (point-max))
-  (set-buffer-modified-p nil))
+  (let ((text (replace-regexp-in-string
+	       "\\`[ \t\n]+\\|[ \t\n]+\\'" ""
+	       (buffer-substring-no-properties
+		chess-chat-input-last (point-max)))))
+    (goto-char (point-max))
+    (insert "\n")
+    (set-marker chess-chat-input-last (point-max))
+    (set-buffer-modified-p nil)
+    (unless (string= text "")
+      (chess-game-run-hooks chess-module-game 'chat text))))
 
 (defun chess-chat-handler (_game event &rest args)
+  "Handle EVENT for the chat buffer, with ARGS."
   (cond
    ((eq event 'initialize)
     (kill-buffer (current-buffer))
@@ -56,13 +73,18 @@
     t)
 
    ((eq event 'switch-to-chat)
-    (switch-to-buffer-other-window (current-buffer)))
+    (switch-to-buffer-other-window (current-buffer))
+    (goto-char (point-max)))
 
-   ((eq event 'chat)
-    (chess-chat-handler 'switch-to-chat)
+   ;; Only lines coming from the opponent: our own lines are already in
+   ;; the buffer.
+   ((and (eq event 'chat) chess-engine-handling-event)
+    ;; Insert before the line being typed; markers (input start, point,
+    ;; window points) advance, so a half-typed line stays at the end.
     (save-excursion
       (goto-char chess-chat-input-last)
-      (insert (car args))))))
+      (insert-before-markers "> " (car args) "\n"))
+    (display-buffer (current-buffer)))))
 
 (provide 'chess-chat)
 

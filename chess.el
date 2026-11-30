@@ -106,7 +106,7 @@ not available."
     chess-autosave
     chess-clock
     ;;chess-kibitz   jww (2002-04-30): not fully supported yet
-    ;;chess-chat
+    chess-chat
     )
   "Modules to be used when starting a chess session.
 A sublist indicates a series of alternatives, if the first is not
