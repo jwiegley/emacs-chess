@@ -111,6 +111,7 @@
 (chess-message-catalog 'english
 		       '((network-starting  . "Starting network client/server...")
 			 (network-waiting   . "Now waiting for your opponent to connect...")
+			 (network-no-opponent . "No opponent has connected yet")
 			 (takeback-sent     . "Sent request to undo %d ply(s) to your opponent")))
 
 (defun chess-network-flatten-multiline (str)
@@ -126,31 +127,53 @@
 (defvar chess-network-kind)
 (make-variable-buffer-local 'chess-network-kind)
 
+(defun chess-network-start-server (port)
+  "Listen on PORT for one opponent and return the server process.
+PORT may be t to let the system choose a free port.  The connection
+of the first opponent becomes `chess-engine-process', see
+`chess-network-accept'."
+  (make-network-process :name "*chess-network*"
+			:buffer (current-buffer)
+			:server t
+			:family 'ipv4
+			:host "0.0.0.0"
+			:service port
+			:noquery t
+			:filter #'chess-engine-filter
+			:sentinel #'ignore
+			:log #'chess-network-accept))
+
+(defun chess-network-accept (server client _message)
+  "Make CLIENT, just accepted by SERVER, the connection to the opponent.
+Only one opponent is accepted: SERVER stops listening afterwards."
+  (let ((buffer (process-buffer server)))
+    (if (not (buffer-live-p buffer))
+	(delete-process client)
+      (with-current-buffer buffer
+	(set-process-buffer client buffer)
+	(set-process-sentinel client nil)
+	(setq chess-engine-process client)
+	(delete-process server)))))
+
 (defun chess-network-handler (game event &rest args)
   "Initialize the network chess engine."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
       (let* ((cursor-in-echo-area t)
-	     (which (read-char "Are you the c)lient or s)erver? "))
-	     proc)
+	     (which (read-char "Are you the c)lient or s)erver? ")))
 	(chess-message 'network-starting)
-	(setq proc
-	      (if (eq which ?s)
-		  (if (fboundp 'open-network-stream-server)
-		      (open-network-stream-server "*chess-network*"
-						  (current-buffer)
-						  (string-to-number
-						   (read-string "Port: ")))
-		    (start-process "*chess-network*"
-				   (current-buffer) (executable-find "nc")
-				   "-l" "-p" (read-string "Port: ")))
+	(if (eq which ?s)
+	    (progn
+	      (chess-network-start-server
+	       (string-to-number (read-string "Port: ")))
+	      (setq chess-network-kind 'server))
+	  (setq chess-engine-process
 		(open-network-stream "*chess-network*" (current-buffer)
 				     (read-string "Host: ")
-				     (read-string "Port: "))))
-	(setq chess-engine-process proc
-	      chess-network-kind (if (eq which ?s) 'server 'client))
-	t))
+				     (read-string "Port: "))
+		chess-network-kind 'client)))
+      t)
 
      ((eq event 'ready)			; don't set active yet
       (chess-game-run-hooks game 'announce-autosave)
@@ -227,6 +250,9 @@
 
      ((eq event 'set-index)
       (chess-engine-send nil (format "index %d\n" (car args))))
+
+     ((eq event 'send)
+      (chess-message 'network-no-opponent))
 
      ((eq event 'flag-fell)
       (chess-engine-send nil "forfeit\n")
