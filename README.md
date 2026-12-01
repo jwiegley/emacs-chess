@@ -21,7 +21,18 @@ Use `C-u M-x chess` to pick a specific engine.
 
 ## Playing against humans
 
-For a direct Emacs-to-Emacs game over TCP:
+To play another Emacs on your local network, one player hosts a game and
+gives it a name:
+
+    M-x chess-network-host
+
+The other player lists the games announced on the network and picks one:
+
+    M-x chess-network-join
+
+Games are announced by UDP broadcast on `chess-network-lan-port`, so both
+players must be on the same network segment.  When that is not possible
+(VPN, different subnets), connect by host and port instead:
 
     C-u M-x chess RET network RET
 
