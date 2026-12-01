@@ -111,8 +111,35 @@
 (chess-message-catalog 'english
 		       '((network-starting  . "Starting network client/server...")
 			 (network-waiting   . "Now waiting for your opponent to connect...")
+			 (network-hosting   . "Hosting game \"%s\" on port %d, waiting for an opponent to join...")
+			 (network-scanning  . "Looking for games on the local network...")
+			 (network-no-games  . "No games found on the local network")
 			 (network-no-opponent . "No opponent has connected yet")
 			 (takeback-sent     . "Sent request to undo %d ply(s) to your opponent")))
+
+(defgroup chess-network nil
+  "Play chess against another Emacs over the network."
+  :group 'chess)
+
+(defcustom chess-network-lan-port 41234
+  "UDP port used to announce and discover games on the local network.
+All players on the same network must use the same port."
+  :type 'integer
+  :group 'chess-network)
+
+(defcustom chess-network-lan-announce-interval 2
+  "Seconds between announcements of a hosted game on the local network."
+  :type 'number
+  :group 'chess-network)
+
+(defcustom chess-network-lan-scan-time 3
+  "Seconds to listen for announced games before listing them."
+  :type 'number
+  :group 'chess-network)
+
+(defconst chess-network-lan-announce-regexp
+  "\\`emacs-chess \\([0-9]+\\) \\(.+\\)\n?\\'"
+  "Regexp matching a game announcement: port and game name.")
 
 (defun chess-network-flatten-multiline (str)
   (while (string-match "\n" str)
@@ -126,6 +153,14 @@
 
 (defvar chess-network-kind)
 (make-variable-buffer-local 'chess-network-kind)
+
+(defvar chess-network-announce-process nil
+  "UDP process used to announce the game hosted in this buffer.")
+(make-variable-buffer-local 'chess-network-announce-process)
+
+(defvar chess-network-announce-timer nil
+  "Timer that periodically announces the game hosted in this buffer.")
+(make-variable-buffer-local 'chess-network-announce-timer)
 
 (defun chess-network-start-server (port)
   "Listen on PORT for one opponent and return the server process.
@@ -153,32 +188,140 @@ Only one opponent is accepted: SERVER stops listening afterwards."
 	(set-process-buffer client buffer)
 	(set-process-sentinel client nil)
 	(setq chess-engine-process client)
+	(chess-network-stop-announcing)
 	(delete-process server)))))
+
+(defun chess-network-start-announcing (name port)
+  "Announce the game NAME, listening on PORT, on the local network."
+  (let ((proc (make-network-process :name "chess-network-announce"
+				    :type 'datagram
+				    :family 'ipv4
+				    :host "255.255.255.255"
+				    :service chess-network-lan-port
+				    :coding 'utf-8
+				    :noquery t)))
+    (set-network-process-option proc :broadcast t)
+    (setq chess-network-announce-process proc
+	  chess-network-announce-timer
+	  (run-at-time 0 chess-network-lan-announce-interval
+		       #'chess-network-announce
+		       proc (format "emacs-chess %d %s\n" port name)))
+    (add-hook 'kill-buffer-hook #'chess-network-stop-announcing nil t)))
+
+(defun chess-network-announce (proc message)
+  "Broadcast MESSAGE through PROC, ignoring transient network errors."
+  (when (process-live-p proc)
+    (ignore-errors
+      (process-send-string proc message))))
+
+(defun chess-network-stop-announcing ()
+  "Stop announcing the game hosted in the current buffer."
+  (when chess-network-announce-timer
+    (cancel-timer chess-network-announce-timer)
+    (setq chess-network-announce-timer nil))
+  (when chess-network-announce-process
+    (delete-process chess-network-announce-process)
+    (setq chess-network-announce-process nil)))
+
+(defun chess-network-scan ()
+  "Listen for games announced on the local network.
+Wait `chess-network-lan-scan-time' seconds and return an alist whose
+elements look like (LABEL HOST . PORT)."
+  (let ((end (+ (float-time) chess-network-lan-scan-time))
+	games proc)
+    (unwind-protect
+	(progn
+	  (setq proc
+		(make-network-process
+		 :name "chess-network-scan"
+		 :type 'datagram
+		 :server t
+		 :family 'ipv4
+		 :host "0.0.0.0"
+		 :service chess-network-lan-port
+		 :reuseaddr t
+		 :coding 'utf-8
+		 :noquery t
+		 :filter
+		 (lambda (proc string)
+		   (when (string-match chess-network-lan-announce-regexp string)
+		     (let* ((port (string-to-number (match-string 1 string)))
+			    (name (match-string 2 string))
+			    (host (format-network-address
+				   (process-datagram-address proc) t))
+			    (label (format "%s (%s)" name host)))
+		       (unless (assoc label games)
+			 (push (cons label (cons host port)) games)))))))
+	  (while (< (float-time) end)
+	    (accept-process-output proc 0.1)))
+      (when proc
+	(delete-process proc)))
+    (nreverse games)))
+
+(declare-function chess "chess")
+
+;;;###autoload
+(defun chess-network-host (name)
+  "Host a chess game called NAME on the local network.
+The game is announced on the local network until an opponent joins
+it with `chess-network-join'."
+  (interactive
+   (list (read-string (format "Game name (default %s): " chess-full-name)
+		      nil nil chess-full-name)))
+  (chess 'chess-network nil nil 'host name))
+
+;;;###autoload
+(defun chess-network-join ()
+  "Join a chess game announced on the local network.
+See `chess-network-host' to host one."
+  (interactive)
+  (chess-message 'network-scanning)
+  (let ((games (chess-network-scan)))
+    (unless games
+      (chess-error 'network-no-games))
+    (let ((game (cdr (assoc (completing-read "Join game: " games nil t)
+			    games))))
+      (chess 'chess-network nil nil 'join (car game) (cdr game)))))
 
 (defun chess-network-handler (game event &rest args)
   "Initialize the network chess engine."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
-      (let* ((cursor-in-echo-area t)
-	     (which (read-char "Are you the c)lient or s)erver? ")))
-	(chess-message 'network-starting)
-	(if (eq which ?s)
-	    (progn
-	      (chess-network-start-server
-	       (string-to-number (read-string "Port: ")))
-	      (setq chess-network-kind 'server))
-	  (setq chess-engine-process
-		(open-network-stream "*chess-network*" (current-buffer)
-				     (read-string "Host: ")
-				     (read-string "Port: "))
-		chess-network-kind 'client)))
+      (pcase args
+	(`(host ,name)
+	 (let ((server (chess-network-start-server t)))
+	   (setq chess-network-kind 'server)
+	   (chess-network-start-announcing
+	    name (process-contact server :service))
+	   (chess-message 'network-hosting
+			  name (process-contact server :service))))
+	(`(join ,host ,port)
+	 (setq chess-engine-process
+	       (open-network-stream "*chess-network*" (current-buffer)
+				    host port)
+	       chess-network-kind 'client))
+	(_
+	 (let* ((cursor-in-echo-area t)
+		(which (read-char "Are you the c)lient or s)erver? ")))
+	   (chess-message 'network-starting)
+	   (if (eq which ?s)
+	       (progn
+		 (chess-network-start-server
+		  (string-to-number (read-string "Port: ")))
+		 (setq chess-network-kind 'server))
+	     (setq chess-engine-process
+		   (open-network-stream "*chess-network*" (current-buffer)
+					(read-string "Host: ")
+					(read-string "Port: "))
+		   chess-network-kind 'client)))))
       t)
 
      ((eq event 'ready)			; don't set active yet
       (chess-game-run-hooks game 'announce-autosave)
       (if (eq chess-network-kind 'server)
-	  (chess-message 'network-waiting)
+	  (unless chess-network-announce-process
+	    (chess-message 'network-waiting))
 	(chess-network-handler game 'match)))
 
      ((eq event 'setup-pos)
