@@ -43,15 +43,13 @@
   "Module for drawing a chess-display using graphical images."
   :group 'chess-display)
 
-(defvar chess-images-cache nil)
-(defvar chess-images-size nil)
-(defvar chess-images-sizes nil)
-
-(make-variable-buffer-local 'chess-images-cache)
-(make-variable-buffer-local 'chess-images-size)
-(make-variable-buffer-local 'chess-images-sizes)
+(defvar-local chess-images-cache nil)
+(defvar-local chess-images-size nil)
+(defvar-local chess-images-sizes nil)
 
 (defun chess-images-clear-image-cache (sym value)
+  "Set SYM to VALUE and clear the image cache.
+Used as the `:set' function of options that affect the images."
   (set sym value)
   (setq chess-images-cache nil))
 
@@ -61,7 +59,8 @@
   :group 'chess-images)
 
 (defcustom chess-images-directory
-  (if (directory-files "/usr/share/games/xboard/pixmaps" nil "\\.xpm")
+  (if (and (file-directory-p "/usr/share/games/xboard/pixmaps")
+	   (directory-files "/usr/share/games/xboard/pixmaps" nil "\\.xpm"))
       "/usr/share/games/xboard/pixmaps"
     (expand-file-name "pieces/xboard"
 		      (file-name-directory
@@ -163,7 +162,7 @@ that specialized squares may be used such as marble tiles, etc."
 
 (defcustom chess-images-popup-function 'chess-images-popup
   "The function used to popup a chess-images display.
-The current-buffer is set to the display buffer when this function is
+The current buffer is set to the display buffer when this function is
 called."
   :type 'function
   :group 'chess-images)
@@ -183,6 +182,7 @@ called."
 		       '((no-images-fallback . "Could not find any suitable or properly sized chess images")))
 
 (defun chess-images-handler (event &rest args)
+  "Handle display EVENT with ARGS for the chess-images display."
   (cond
    ((eq event 'initialize)
     (when (display-graphic-p)
@@ -195,13 +195,13 @@ called."
     (funcall chess-images-popup-function))
 
    ((eq event 'draw)
-    (apply 'chess-images-draw args))
+    (apply #'chess-images-draw args))
 
    ((eq event 'draw-square)
-    (apply 'chess-images-draw-square args))
+    (apply #'chess-images-draw-square args))
 
    ((eq event 'highlight)
-    (apply 'chess-images-highlight args))
+    (apply #'chess-images-highlight args))
 
    ((eq event 'start-edit)
     (setq cursor-type t))
@@ -210,6 +210,7 @@ called."
     (setq cursor-type nil))))
 
 (defun chess-images-determine-size ()
+  "Compute the best piece size for the display and reset the image cache."
   (let ((display (and (stringp chess-images-separate-frame)
 		      chess-images-separate-frame)))
     (setq cursor-type nil
@@ -227,6 +228,7 @@ called."
 				  (display-pixel-width)) 20)))))
 
 (defun chess-images-initialize ()
+  "Set up the image display keybindings and determine the piece size."
   (let ((map (current-local-map)))
     (define-key map [?^] 'chess-images-increase-size)
     (define-key map [?V] 'chess-images-decrease-size)
@@ -237,6 +239,7 @@ called."
 		       '((no-images . "Cannot find any piece images; check `chess-images-directory'")))
 
 (defun chess-images-popup ()
+  "Pop up the chess-images display, in its own frame if so configured."
   (unless chess-images-size
     (chess-error 'no-images))
   (if chess-images-separate-frame
@@ -264,13 +267,15 @@ chess board are light or dark depending on location."
 			 chess-images-piece-names))))))
 
 (defsubst chess-images-draw-square (pos piece index)
-  "Draw a piece image at point on an already drawn display."
+  "Draw the image of PIECE at POS on an already drawn display.
+INDEX is the board index of the square, used to pick its color."
   (put-text-property pos (1+ pos) 'display
 		     (chess-images-piece-image piece (chess-index-rank index)
 					       (chess-index-file index))))
 
 (defun chess-images-draw (position perspective)
-  "Draw the current chess display position."
+  "Draw POSITION in the current chess display.
+If PERSPECTIVE is nil, draw the board from Black's side."
   (let* ((inhibit-redisplay t)
 	 (inverted (not perspective))
 	 (rank (if inverted 7 0))
@@ -308,8 +313,8 @@ chess board are light or dark depending on location."
     (goto-char pos)))
 
 (defun chess-images-highlight (index &optional mode)
-  "Highlight the piece on the board at INDEX, using the given MODE, which 
-is often an arbitrary color or
+  "Highlight the piece on the board at INDEX, using the given MODE.
+MODE is often an arbitrary color or
   :selected    show that the piece has been selected for movement.
   :unselected  show that the piece has been unselected."
   (let* ((pos (chess-display-index-pos nil index))
@@ -323,10 +328,10 @@ is often an arbitrary color or
          (square-color (% (+ (chess-index-file index) (chess-index-rank index)) 2))
          (background (if (eq mode :selected)
                          chess-images-highlight-color
-                       (if (eq mode :unselected) 
+                       (if (eq mode :unselected)
                            (if (= square-color 0) chess-images-light-color chess-images-dark-color) mode)))
          (color-syms (car (last highlight))))
-    (setcar (last highlight) 
+    (setcar (last highlight)
             (mapcar (lambda (cp)
                       (cond ((string= (car cp) "light_square") (cons (car cp) light-color))
                             ((string= (car cp) "dark_square") (cons (car cp) dark-color))
@@ -340,6 +345,7 @@ is often an arbitrary color or
 			 (redrawing-frame-done . "Redrawing chess display with different size...done")))
 
 (defun chess-images-change-size (size)
+  "Redraw the chess display using pieces of SIZE."
   (let* ((buffer (current-buffer))
 	 (window (get-buffer-window buffer))
 	 (frame (and window (window-frame window))))
@@ -360,6 +366,8 @@ is often an arbitrary color or
     (chess-message 'no-images-fallback)))
 
 (defun chess-images-alter-size (test)
+  "Change to the nearest available size for which TEST holds.
+TEST is called with a candidate size and the current size."
   (let ((sizes chess-images-sizes))
     (if (eq test '<)
 	(setq sizes (reverse sizes)))
@@ -376,7 +384,7 @@ is often an arbitrary color or
   (chess-images-alter-size '>))
 
 (defun chess-images-decrease-size ()
-  "Increase the size of the pieces on the board."
+  "Decrease the size of the pieces on the board."
   (interactive)
   (chess-images-alter-size '<))
 
@@ -400,7 +408,7 @@ They are returned in ascending order, or nil for no sizes available."
 	(setq chess-images-sizes (sort sizes '<))))))
 
 (defun chess-images-best-size (&optional height width)
-  "Return the piece size that works best for a window of HEIGHT."
+  "Return the piece size that works best for a window of HEIGHT and WIDTH."
   (let* ((size (or chess-images-default-size
 		   (min (- (/ (or height (frame-pixel-height)) 8)
 			   (or chess-images-border-width 0))
@@ -418,7 +426,7 @@ They are returned in ascending order, or nil for no sizes available."
 		    (chess-images-best-size height width))))))
 
 (defun chess-images-set-directory (directory)
-  "Increase the size of the pieces on the board."
+  "Use the chess piece images found in DIRECTORY."
   (interactive "DUse chess pieces in: ")
   (setq chess-images-directory directory
 	chess-images-sizes (chess-images-sizes)
@@ -427,6 +435,8 @@ They are returned in ascending order, or nil for no sizes available."
   (chess-images-alter-size '=))
 
 (defun chess-images-create-xpm (height &optional width)
+  "Return XPM data for a blank image of HEIGHT and WIDTH.
+WIDTH defaults to HEIGHT."
   (with-temp-buffer
     (insert "/* XPM */\n")
     (insert "static char *chessdotel[] = {\n")
@@ -443,7 +453,8 @@ They are returned in ascending order, or nil for no sizes available."
 
 (defun chess-images-hack-xpm (file add-height color)
   "Hack an XPM to append ADD-HEIGHT rows of COLOR.
-This is necessary for bizzare Emacs reasons."
+FILE is either an XPM file name or a string of XPM data.
+This is necessary for bizarre Emacs reasons."
   (with-temp-buffer
     (if (string-match "\\`/\\* XPM \\*/" file)
 	(insert file)
@@ -479,7 +490,9 @@ This is necessary for bizzare Emacs reasons."
     (buffer-string)))
 
 (defsubst chess-images-create-image (file background &optional foreground)
-  "Create an Emacs image object, for insertion on the board."
+  "Create an Emacs image object from FILE, for insertion on the board.
+BACKGROUND is 0 for a dark square and 1 for a light one.  FOREGROUND,
+if non-nil, is 0 for a black piece and 1 for a white one."
   (let ((syms (list (nth background
 			 `(("dark_square"  . ,chess-images-dark-color)
 			   ("light_square" . ,chess-images-light-color)))

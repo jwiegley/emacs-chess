@@ -25,28 +25,17 @@
   "Code for reading movements and other commands from an engine."
   :group 'chess)
 
-(defvar chess-engine-regexp-alist nil)
-(defvar chess-engine-response-handler nil)
-(defvar chess-engine-current-marker nil)
-(defvar chess-engine-pending-offer nil)
-(defvar chess-engine-pending-arg nil)
-(defvar chess-engine-opponent-name nil)
+(defvar-local chess-engine-regexp-alist nil)
+(defvar-local chess-engine-response-handler nil)
+(defvar-local chess-engine-current-marker nil)
+(defvar-local chess-engine-pending-offer nil)
+(defvar-local chess-engine-pending-arg nil)
+(defvar-local chess-engine-opponent-name nil)
 
-(make-variable-buffer-local 'chess-engine-regexp-alist)
-(make-variable-buffer-local 'chess-engine-response-handler)
-(make-variable-buffer-local 'chess-engine-current-marker)
-(make-variable-buffer-local 'chess-engine-pending-offer)
-(make-variable-buffer-local 'chess-engine-pending-arg)
-(make-variable-buffer-local 'chess-engine-opponent-name)
-
-(defvar chess-engine-process nil)
-(defvar chess-engine-last-pos nil)
-(defvar chess-engine-working nil)
+(defvar-local chess-engine-process nil)
+(defvar-local chess-engine-last-pos nil)
+(defvar-local chess-engine-working nil)
 (defvar chess-engine-handling-event nil)
-
-(make-variable-buffer-local 'chess-engine-process)
-(make-variable-buffer-local 'chess-engine-last-pos)
-(make-variable-buffer-local 'chess-engine-working)
 
 (defvar chess-engine-inhibit-auto-pass nil)
 
@@ -86,23 +75,28 @@
 			 (failed-start   . "Failed to start chess engine process")))
 
 (defsubst chess-engine-convert-algebraic (move &optional trust-check)
-  "Convert algebraic move to a ply in reference to the engine position.
-If conversion fails, this function fired an \\='illegal event."
+  "Convert algebraic MOVE to a ply in reference to the engine position.
+TRUST-CHECK is passed on to `chess-algebraic-to-ply'.
+If conversion fails, this function fires an \\='illegal event."
   (or (chess-algebraic-to-ply (chess-engine-position nil) move trust-check)
       (chess-engine-command nil 'illegal)))
 
 (defsubst chess-engine-convert-fen (fen)
+  "Convert FEN to a position, or report an invalid FEN and return nil."
   (or (chess-fen-to-pos fen)
       (ignore (chess-message 'invalid-fen fen))))
 
 (defsubst chess-engine-convert-pgn (pgn)
+  "Convert PGN text to a game, or report invalid PGN and return nil."
   (or (chess-pgn-to-game pgn)
       (ignore (chess-message 'invalid-pgn))))
 
 (defvar chess-full-name)
 
 (defun chess-engine-default-handler (event &rest args)
-  "Default engine response handler."
+  "Default engine response handler.
+EVENT is a symbol naming the event received from the engine, and
+ARGS are its arguments.  Return non-nil if the event was handled."
   (let ((game (chess-engine-game nil)))
     (cond
      ((eq event 'move)
@@ -308,8 +302,9 @@ If conversion fails, this function fired an \\='illegal event."
 (defun chess-engine-create (module game &optional response-handler
 				   &rest handler-ctor-args)
   "Create a new chess engine MODULE (a symbol) associated with GAME.
-Optionally supply a new RESPONSE-HANDLER."
-  (let* ((engine (apply 'chess-module-create module game nil
+Optionally supply a new RESPONSE-HANDLER.  HANDLER-CTOR-ARGS are passed
+on to the module's event handler when it is initialized."
+  (let* ((engine (apply #'chess-module-create module game nil
 			handler-ctor-args)))
     (when engine
       (with-current-buffer engine
@@ -330,7 +325,7 @@ Optionally supply a new RESPONSE-HANDLER."
 	  (setq chess-engine-current-marker (point-marker))
 	  (chess-game-set-data game 'engine (current-buffer)))))))
 
-(defalias 'chess-engine-destroy 'chess-module-destroy)
+(defalias 'chess-engine-destroy #'chess-module-destroy)
 
 (defun chess-engine-command (engine event &rest args)
   "Call the handler of ENGINE with EVENT (a symbol) and ARGS."
@@ -342,8 +337,8 @@ Optionally supply a new RESPONSE-HANDLER."
 ;; 'wall-clock
 
 (defun chess-engine-set-option (engine option value)
-  "Set ENGINE OPTION to VALUE by invoking its handler with the \\='set-option
-event."
+  "Set ENGINE OPTION to VALUE.
+This invokes the engine handler with the \\='set-option event."
   (chess-with-current-buffer engine
 			     (chess-engine-command engine 'set-option option value)))
 
@@ -359,6 +354,9 @@ event."
 			     chess-engine-response-handler))
 
 (defun chess-engine-set-position (engine &optional position my-color)
+  "Reset the game of ENGINE to start from POSITION.
+If POSITION is nil, use `chess-starting-position' and play as white.
+Otherwise MY-COLOR is the color of the local player."
   (chess-with-current-buffer engine
 			     (let ((chess-game-inhibit-events t))
 			       (if position
@@ -376,12 +374,13 @@ event."
   (chess-with-current-buffer engine
 			     (chess-game-pos chess-module-game)))
 
-(defalias 'chess-engine-game 'chess-module-game)
-(defalias 'chess-engine-set-game 'chess-module-set-game)
-(defalias 'chess-engine-set-game* 'chess-module-set-game*)
-(defalias 'chess-engine-index 'chess-module-game-index)
+(defalias 'chess-engine-game #'chess-module-game)
+(defalias 'chess-engine-set-game #'chess-module-set-game)
+(defalias 'chess-engine-set-game* #'chess-module-set-game*)
+(defalias 'chess-engine-index #'chess-module-game-index)
 
 (defun chess-engine-move (engine ply)
+  "Make the move PLY in the game of ENGINE and send it to the engine."
   (chess-with-current-buffer engine
 			     (chess-game-move chess-module-game ply)
 			     (chess-engine-command engine 'move ply)))
@@ -419,10 +418,13 @@ event handler can take care of the data."
 ;;
 
 (defun chess-engine-sentinel (proc _event)
+  "Destroy the engine associated with the buffer of process PROC."
   (chess-engine-destroy (process-buffer proc)))
 
 (defun chess-engine-filter (proc &optional string)
-  "Filter for receiving text for an engine from an outside source."
+  "Filter for receiving text for an engine from an outside source.
+PROC is the engine process, and STRING is the text received.  If PROC
+is a string, it is used as the text instead."
   (let ((buf (if (and proc (processp proc))
 		 (process-buffer proc)
 	       (current-buffer)))

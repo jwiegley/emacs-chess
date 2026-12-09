@@ -86,6 +86,9 @@
 (require 'chess-message)
 (require 'cl-lib)
 
+(declare-function chess-ply-castling-changes "chess-ply"
+		  (position &optional long king-index))
+
 (eval-when-compile
   (cl-proclaim '(optimize (speed 3) (safety 2))))
 
@@ -93,12 +96,10 @@
   "Routines for manipulating chess positions."
   :group 'chess)
 
-(defvar chess-pos-always-white nil
+(defvar-local chess-pos-always-white nil
   "When set, it is assumed that white is always on move.
 This is really only useful when setting up training positions.
 This variable automatically becomes buffer-local when changed.")
-
-(make-variable-buffer-local 'chess-pos-always-white)
 
 (defconst chess-starting-position
   [;; the eight ranks and files of the chess position
@@ -286,7 +287,7 @@ color will do."
     (cond
      ((= p ? ) (eq p piece-or-color))
      ((eq piece-or-color t) (< p ?a))
-     ((eq piece-or-color nil) (> p ?a))
+     ((null piece-or-color) (> p ?a))
      (t (= p piece-or-color)))))
 
 (defsubst chess-rf-to-index (rank file)
@@ -480,7 +481,7 @@ color will do.  See also `chess-pos-search*'."
 The result is an alist where each element looks like (PIECE . INDICES).
 Pieces which did not appear in POSITION will be present in the resulting
 alist, but the `cdr' of their enties will be nil."
-  (cl-assert (not (null pieces)))
+  (cl-assert pieces)
   (cl-assert (cl-reduce (lambda (ok piece)
 			  (when ok
 			    (memq piece '(?P ?N ?B ?R ?Q ?K ?p ?n ?b ?r ?q ?k))))
@@ -535,7 +536,7 @@ lowercase to query if black can castle)."
 			  (if (= side ?K) 0 1)
 			(if (= side ?k) 2 3))))
 	 (value (aref position index)))
-    (if (or (eq value nil) (integerp value))
+    (if (or (null value) (integerp value))
 	value
       (when (chess-pos-king-index position (< side ?a))
 	(let* ((color (< side ?a))
@@ -553,6 +554,8 @@ lowercase to query if black can castle)."
 
 (defsubst chess-pos-set-can-castle (position side value)
   "Set whether the king can castle on the given POSITION on SIDE.
+VALUE is non-nil if castling is allowed.  SIDE is one of ?K, ?Q, ?k
+or ?q.
 
 See `chess-pos-can-castle'.
 
@@ -576,7 +579,7 @@ Returns nil if en passant is unavailable."
 (defsubst chess-pos-set-en-passant (position index)
   "Set the INDEX of any pawn on POSITION that can be captured en passant."
   (cl-assert (vectorp position))
-  (cl-assert (or (eq index nil)
+  (cl-assert (or (null index)
 		 (and (>= index 0) (< index 64))))
   (aset position 64 index))
 
@@ -592,7 +595,7 @@ nil is returned if not, otherwise one of the symbols: `check',
 VALUE should either be nil, to indicate that the POSITION is normal,
 or one of the symbols: `check', `checkmate', `stalemate'."
   (cl-assert (vectorp position))
-  (cl-assert (or (eq value nil) (symbolp value)))
+  (cl-assert (or (null value) (symbolp value)))
   (aset position 69 value))
 
 (defsubst chess-pos-side-to-move (position)
@@ -627,13 +630,14 @@ or one of the symbols: `check', `checkmate', `stalemate'."
       (aset position 71 (list annotation)))))
 
 (defsubst chess-pos-epd (position opcode)
-  "Return the value of the given EPD OPCODE, or nil if not set."
+  "Return the value of the EPD OPCODE in POSITION, or nil if not set."
   (cl-assert (vectorp position))
   (cl-assert opcode)
   (cdr (assq opcode (chess-pos-annotations position))))
 
 (defun chess-pos-set-epd (position opcode &optional value)
-  "Set the given EPD OPCODE to VALUE, or t if VALUE is not specified."
+  "Set the EPD OPCODE of POSITION to VALUE.
+If VALUE is not specified, set it to t."
   (cl-assert (vectorp position))
   (cl-assert opcode)
   (let ((entry (assq opcode (chess-pos-annotations position))))
@@ -642,7 +646,7 @@ or one of the symbols: `check', `checkmate', `stalemate'."
       (chess-pos-add-annotation position (cons opcode (or value t))))))
 
 (defun chess-pos-del-epd (position opcode)
-  "Delete the given EPD OPCODE."
+  "Delete the EPD OPCODE from POSITION."
   (cl-assert (vectorp position))
   (cl-assert opcode)
   (chess-pos-set-annotations
@@ -835,6 +839,7 @@ trying to move a blank square."
 		       '((piece-unrecognized . "Unrecognized piece identifier")))
 
 (defmacro chess--add-candidate (candidate)
+  "Push CANDIDATE onto `candidates', or throw \\='in-check if `check-only'."
   `(if check-only
        (throw 'in-check t)
      (push ,candidate candidates)))
@@ -1060,7 +1065,8 @@ If NO-CASTLING is non-nil, do not consider castling moves."
 
 (defun chess-pos-legal-candidates (position color target candidates)
   "Test if TARGET can legally be reached by any of CANDIDATES.
-Return the list of candidates that can reach it.
+Return the list of candidates that can reach it.  POSITION is the
+position to test in, and COLOR is the side moving.
 
 CANDIDATES is a list of position indices which indicate the piece to
 be moved, and TARGET is the index of the location to be moved to.
@@ -1091,7 +1097,7 @@ in check)."
 
             (if (and ep
                      (= piece (if color ?P ?p))
-                     (= ep (chess-next-index target 
+                     (= ep (chess-next-index target
                                              (if color
                                                  chess-direction-south
                                                chess-direction-north)))

@@ -18,6 +18,10 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; Engine module that lets you play chess against the fruit UCI engine.
+
 ;;; Code:
 
 (require 'chess-uci)
@@ -36,6 +40,9 @@
   "Patterns used to match engine output.")
 
 (defun chess-fruit-handler (game event &rest args)
+  "Handle EVENT with ARGS for the fruit engine playing GAME.
+Start the fruit process on `initialize' and pass other events
+to `chess-uci-handler'."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
@@ -50,7 +57,7 @@
 	       (= 1 (mod (car args) 2)))
 	  (error "Cannot undo until after fruit moves"))
 
-      (apply 'chess-uci-handler game event args)))))
+      (apply #'chess-uci-handler game event args)))))
 
 (provide 'chess-fruit)
 

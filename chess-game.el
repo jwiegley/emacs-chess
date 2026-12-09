@@ -26,7 +26,7 @@
 
 ;;; Code:
 
-(eval-when-compile (require 'cl-lib))
+(require 'cl-lib)
 (require 'chess-ply)
 (require 'chess-pgn)
 
@@ -47,13 +47,15 @@
   (car game))
 
 (defsubst chess-game-set-hooks (game hooks)
-  "Set the event hooks associated with GAME."
+  "Set the event hooks associated with GAME to HOOKS."
   (cl-assert game)
-  (cl-assert (or hooks (eq hooks nil)))
+  (cl-assert (or hooks (null hooks)))
   (setcar game hooks))
 
 (defun chess-game-add-hook (game function &optional data prepend)
-  "Add to GAME an event hook FUNCTION."
+  "Add to GAME an event hook FUNCTION.
+DATA is passed to FUNCTION each time it is run.  If PREPEND is
+non-nil, add the hook at the beginning of the list instead of the end."
   (cl-assert game)
   (cl-assert function)
   (let ((hooks (chess-game-hooks game)))
@@ -86,7 +88,7 @@ matches."
   "Get data from event hooks of GAME matching FUNCTION."
   (cl-assert game)
   (cl-assert function)
-  (cl-remove-if 'null (mapcar (lambda (h) (if (eq (car h) function) (cdr h))) (chess-game-hooks game))))
+  (cl-remove-if #'null (mapcar (lambda (h) (if (eq (car h) function) (cdr h))) (chess-game-hooks game))))
 
 (defsubst chess-game-run-hooks (game &rest args)
   "Run the event hooks of GAME and pass ARGS."
@@ -105,7 +107,7 @@ matches."
   "Set the tags alist associated with GAME.
 After the TAGS alist was set the \\='set-tags event is triggered."
   (cl-assert game)
-  (cl-assert (or tags (eq tags nil)))
+  (cl-assert (or tags (null tags)))
   (setcar (cdr game) tags)
   (chess-game-run-hooks game 'set-tags))
 
@@ -144,7 +146,7 @@ After the TAGS alist was set the \\='set-tags event is triggered."
   (nth 2 game))
 
 (defsubst chess-game-set-data-alist (game value)
-  "Set the data alist associated with GAME."
+  "Set the data alist associated with GAME to VALUE."
   (cl-assert game)
   (setcar (nthcdr 2 game) value))
 
@@ -185,10 +187,10 @@ After the TAGS alist was set the \\='set-tags event is triggered."
   (cl-assert game)
   (nth 3 game))
 
-(defalias 'chess-game-main-var 'chess-game-plies)
+(defalias 'chess-game-main-var #'chess-game-plies)
 
 (defsubst chess-game-set-plies (game plies)
-  "Set the list of plies which represents the main variation of GAME."
+  "Set PLIES as the list of plies representing the main variation of GAME."
   (cl-assert game)
   (setcdr (nthcdr 2 game) (if plies (list plies) nil))
   (chess-game-run-hooks game 'setup-game game))
@@ -206,7 +208,7 @@ After the TAGS alist was set the \\='set-tags event is triggered."
 
 (defun chess-game-status (game &optional index)
   "Return a symbol, such as :checkmate, :resign, etc.
-This conveys the status of the game at the given INDEX."
+This conveys the status of GAME at the given INDEX."
   (cl-assert game)
   (or (chess-pos-status (chess-game-pos game index))
       (chess-ply-final-p (chess-game-ply game index))))
@@ -222,8 +224,8 @@ This conveys the status of the game at the given INDEX."
   (/ (+ 2 (chess-game-index game)) 2))
 
 (defsubst chess-game-side-to-move (game &optional index)
-  "Return the color whose move it is in GAME at INDEX (or at the last position
-if INDEX is nil)."
+  "Return the color whose move it is in GAME at INDEX.
+If INDEX is nil, use the last position."
   (cl-assert game)
   (chess-pos-side-to-move (chess-game-pos game index)))
 
@@ -236,7 +238,7 @@ If INDEX is nil, the last played ply is returned."
     (car (last (chess-game-plies game)))))
 
 (defun chess-game-add-ply (game ply)
-  "Return the position related to GAME's INDEX position."
+  "Append PLY to the main variation of GAME."
   (cl-assert game)
   (cl-check-type ply list)
   (let ((plies (chess-game-plies game)))
@@ -276,7 +278,8 @@ If INDEX is nil, the last played ply is returned."
 
 
 (defsubst chess-game-to-string (game &optional indented)
-  "Convert GAME to a string in PGN format."
+  "Convert GAME to a string in PGN format.
+INDENTED is passed on to `chess-game-to-pgn'."
   (cl-assert game)
   (chess-game-to-pgn game indented t))
 
@@ -286,6 +289,7 @@ If INDEX is nil, the last played ply is returned."
   (chess-pgn-to-game pgn))
 
 (defsubst chess-game-copy-game (game new-game)
+  "Replace the tags and plies of GAME with those of NEW-GAME."
   (cl-assert game)
   (cl-assert new-game)
   (chess-game-set-tags game (chess-game-tags new-game))
@@ -347,7 +351,9 @@ progress (nil), if it is drawn, resigned, mate, etc."
       (chess-game-run-hooks game 'pre-move))))
 
 (defsubst chess-game-end (game keyword)
-  "End GAME, by resignation, draw, etc."
+  "End GAME, by resignation, draw, etc.
+KEYWORD is the ply keyword describing how the game ends, such as
+:resign or :drawn."
   (chess-game-move game (list (chess-game-pos game) keyword)))
 
 (provide 'chess-game)

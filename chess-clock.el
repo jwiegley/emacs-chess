@@ -19,16 +19,18 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; Module that implements a chess clock, tracking the remaining time of
+;; each player and storing it in the game plies.
+
 ;;; Code:
 
 (require 'chess-game)
 (require 'chess-module)
 
-(defvar chess-clock-last-time nil)
-(defvar chess-clock-timer nil)
-
-(make-variable-buffer-local 'chess-clock-last-time)
-(make-variable-buffer-local 'chess-clock-timer)
+(defvar-local chess-clock-last-time nil)
+(defvar-local chess-clock-timer nil)
 
 (defsubst chess-clock-add-seconds (time seconds)
   "To TIME, add SECONDS.  Return result as a time value."
@@ -52,6 +54,9 @@
      (chess-clock-time-to-seconds t2)))
 
 (defun chess-clock-handler (game event &rest args)
+  "Handle EVENT with ARGS for GAME in the chess clock module.
+On `initialize', the first element of ARGS is the starting time, in
+seconds, for each player."
   (cond
    ((eq event 'initialize)
     (unless (or (null (car args))
@@ -95,9 +100,12 @@
 	(cancel-timer chess-clock-timer)
       (setq chess-clock-timer nil)))))
 
-(defvar chess-clock-tick-tocking nil)
+(defvar chess-clock-tick-tocking nil
+  "Non-nil while `chess-clock-tick-tock' is running.")
 
 (defun chess-clock-tick-tock (module)
+  "Update the remaining time of the side to move in the game of MODULE.
+Called every second by a timer."
   (unless chess-clock-tick-tocking
     (let ((chess-clock-tick-tocking t))
       (with-current-buffer module

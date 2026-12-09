@@ -192,7 +192,7 @@ of `chess-plain-upcase-indicates'."
 The default is \\='color, meaning a upcase char is a white piece, a
 lowercase char a black piece.  Possible values: \\='color (default),
 \\='square-color.  If set to \\='square-color, a uppercase character
-indicates a piece on a black square. (Note that you also need to
+indicates a piece on a black square.  (Note that you also need to
 modify `chess-plain-piece-chars' to avoid real confusion.)"
   :group 'chess-plain
   :type '(choice (const :tag "Upcase indicates white piece" color)
@@ -241,18 +241,25 @@ modify `chess-plain-piece-chars' to avoid real confusion.)"
   (customize-group 'chess-plain))
 
 (defun chess-plain-handler (event &rest args)
+  "Handle display EVENT with ARGS for the plain display.
+Events other than \\='initialize and \\='popup are dispatched to the
+function named chess-plain-EVENT."
   (cond
    ((eq event 'initialize) t)
    ((eq event 'popup) (funcall chess-plain-popup-function))
    (t (apply (intern-soft (concat "chess-plain-" (symbol-name event))) args))))
 
 (defun chess-plain-popup ()
+  "Pop up the plain display in a window or a separate frame."
   (if chess-plain-separate-frame
       (chess-display-popup-in-frame 9 (* (1+ chess-plain-spacing) 8)
 				    nil nil t)
     (chess-display-popup-in-window)))
 
 (defun chess-plain-piece-text (piece rank file)
+  "Return the display string for PIECE on the square at RANK and FILE.
+An empty square is shown using the square characters, and pieces are
+propertized with the face of their color."
   (let ((white-square (zerop (% (+ file rank) 2))))
     (if (eq piece ? )
 	(if white-square
@@ -269,7 +276,8 @@ modify `chess-plain-piece-chars' to avoid real confusion.)"
 	p))))
 
 (defun chess-plain-draw-square (pos piece index)
-  "Draw a piece at POS on an already drawn display."
+  "Draw PIECE at POS on an already drawn display.
+INDEX is the board index of the square being drawn."
   (save-excursion
     (goto-char pos)
     (delete-char 1)
@@ -316,14 +324,17 @@ PERSPECTIVE is t for white or nil for black."
 		  (make-string (+ 8 (* 7 chess-plain-spacing))
 			       (aref chess-plain-border-style 6))
 		  (aref chess-plain-border-style 7) ?\n
-		  ? ?  
+		  ?\s ?\s
 		  (let ((string (if (not inverted) "abcdefgh" "hgfedcba")))
-		    (mapconcat 'string (string-to-list string) 
+		    (mapconcat #'string (string-to-list string)
 			       (make-string chess-plain-spacing ? )))))
       (set-buffer-modified-p nil)
       (goto-char pos))))
 
 (defun chess-plain-highlight (index &optional mode)
+  "Highlight the square at INDEX according to MODE.
+MODE is :selected, :unselected or a color name for
+`chess-display-get-face'."
   (let ((pos (chess-display-index-pos nil index))
         (piece (chess-pos-piece (chess-display-position nil) index)))
     (put-text-property pos (1+ pos) 'face

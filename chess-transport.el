@@ -29,7 +29,8 @@
 (defvar chess-transport-regexp-alist chess-network-regexp-alist)
 
 (defun chess-transport-handler (game event &rest args)
-  "This is an example of a generic transport engine."
+  "Handle EVENT with ARGS for GAME in an example generic transport.
+This is an example of a generic transport engine."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
@@ -51,7 +52,7 @@
 
      (t
       ;; Pass all other events down to chess-network
-      (apply 'chess-network-handler game event args)))))
+      (apply #'chess-network-handler game event args)))))
 
 ;; Call `(chess-engine-submit engine STRING)' for text that arrives
 ;; from the inbound transport

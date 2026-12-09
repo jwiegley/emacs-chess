@@ -25,6 +25,8 @@
 (require 'chess-ply)
 (eval-when-compile (require 'cl-lib))
 
+(declare-function chess-ply-to-algebraic "chess-algebraic" (ply &optional long))
+
 (defsubst chess-var-plies (var)
   "Return the plies of VAR."
   (cl-assert var)
@@ -46,8 +48,8 @@
   (1+ (/ (chess-var-index var) 2)))
 
 (defsubst chess-var-side-to-move (var &optional index)
-  "Return the color whose move it is in VAR at INDEX (or at the last position
-of the variation if INDEX is nil)."
+  "Return the color whose move it is in VAR at INDEX.
+If INDEX is nil, use the last position of the variation."
   (cl-assert var)
   (chess-pos-side-to-move (chess-var-pos var index)))
 
@@ -59,7 +61,7 @@ of the variation if INDEX is nil)."
     (car (last (chess-var-plies var)))))
 
 (defun chess-var-add-ply (var ply)
-  "Return the position related to VAR's INDEX position."
+  "Append PLY to the plies of VAR."
   (cl-assert var)
   (cl-assert (listp ply))
   (let ((plies (chess-var-plies var)))
@@ -88,8 +90,8 @@ progress (nil), if it is drawn, resigned, mate, etc."
 			    (chess-ply-next-pos current-ply)))))
 
 (defun chess-var-to-algebraic (var &optional long)
-  "Reveal the plies of VAR by converting them to algebraic
-notation."
+  "Reveal the plies of VAR by converting them to algebraic notation.
+If LONG is non-nil, use long algebraic notation."
   (mapconcat (lambda (ply)
 	       (chess-ply-to-algebraic ply long))
 	     (if (chess-ply-final-p (chess-var-ply var))

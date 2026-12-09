@@ -62,6 +62,25 @@
 (eval-when-compile
   (require 'pcomplete nil t))
 
+;; chess-game requires this file, so it cannot be required back
+(declare-function chess-game-create "chess-game" (&optional position tags))
+(declare-function chess-game-data "chess-game" (game key))
+(declare-function chess-game-del-tag "chess-game" (game tag))
+(declare-function chess-game-plies "chess-game" (game))
+(declare-function chess-game-pos "chess-game" (game &optional index))
+(declare-function chess-game-set-plies "chess-game" (game plies))
+(declare-function chess-game-set-start-position "chess-game" (game position))
+(declare-function chess-game-set-tag "chess-game" (game tag value))
+(declare-function chess-game-set-tags "chess-game" (game tags))
+(declare-function chess-game-tag "chess-game" (game tag))
+(declare-function chess-game-tags "chess-game" (game))
+(declare-function chess-create-display "chess" (perspective &optional modules-too))
+(declare-function chess-display-disable-popup "chess-display" (display))
+(declare-function chess-display-game "chess-display" (display))
+(declare-function chess-display-popup "chess-display" (display))
+(declare-function chess-display-set-game "chess-display" (display game &optional index))
+(declare-function chess-display-set-index "chess-display" (display index))
+
 (defvar chess-pgn-fill-column 60)
 
 (chess-message-catalog 'english
@@ -69,6 +88,10 @@
 			 (pgn-parse-error . "Error parsing PGN syntax")))
 
 (defun chess-pgn-read-plies (game position &optional top-level)
+  "Read PGN move text at point for GAME, starting from POSITION.
+Return the list of plies read.  If TOP-LEVEL is non-nil, a game
+result marker ends the move text and is stored in GAME; otherwise a
+closing parenthesis ends the current variation."
   (let ((plies (list t)) (begin (point)) move-beg prevpos)
     (catch 'done
       (while (not (eobp))
@@ -146,6 +169,7 @@ Optionally use the supplied STRING instead of the current buffer."
     (chess-pgn-parse)))
 
 (defun chess-pgn-parse ()
+  "Parse the PGN game at or after point and return it as a chess game."
   (if (or (looking-at "\\[")
 	  (and (search-forward "[" nil t)
 	       (goto-char (match-beginning 0))))
@@ -165,6 +189,9 @@ Optionally use the supplied STRING instead of the current buffer."
 	   (buffer-substring (point) (point-max)))))
 
 (defun chess-pgn-insert-annotations (game index ply)
+  "Insert the annotations of PLY, from GAME, at point.
+Comments are inserted in braces; variations are inserted as plies
+numbered from move INDEX."
   (dolist (ann (chess-pos-annotations (chess-ply-pos ply)))
     (if (stringp ann)
 	(insert "\n{" ann "}")
@@ -173,7 +200,10 @@ Optionally use the supplied STRING instead of the current buffer."
 
 (defun chess-pgn-insert-plies (game index plies &optional
 				    for-black _indented no-annotations)
-  "NYI: Still have to implement INDENTED argument."
+  "Insert PLIES of GAME as PGN move text, numbering from move INDEX.
+If FOR-BLACK is non-nil, the first ply is a move by Black.  If
+NO-ANNOTATIONS is non-nil, omit comments and variations.
+NYI: Still have to implement INDENTED argument."
   (while plies
     (unless for-black
       (when (chess-ply-changes (car plies))
@@ -214,6 +244,8 @@ PGN text."
     (chess-insert-pgn game indented)))
 
 (defun chess-member-index (tag)
+  "Return the position of TAG in `chess-pgn-tag-order'.
+If TAG is not found, return the length of that list."
   (let ((index 0)
 	(tags chess-pgn-tag-order))
     (while tags
@@ -224,6 +256,7 @@ PGN text."
     index))
 
 (defun chess-insert-pgn (game &optional _indented)
+  "Insert GAME at point in PGN notation, tags followed by moves."
   (let ((fen (chess-game-tag game "FEN"))
 	(first-pos (chess-game-pos game 0)))
     (when (and fen (not (string= fen (chess-pos-to-fen first-pos))))
@@ -256,26 +289,23 @@ PGN text."
 (require 'chess-database)
 (require 'chess-file)
 
-(defvar chess-pgn-database nil
+(defvar-local chess-pgn-database nil
   "Chess database object.")
-(make-variable-buffer-local 'chess-pgn-database)
 
-(defvar chess-pgn-display nil
+(defvar-local chess-pgn-display nil
   "If non-nil, the chess display object used for this buffer.")
-(make-variable-buffer-local 'chess-pgn-display)
 
-(defvar chess-pgn-current-game)
-(defvar chess-pgn-current-index)
-
-(make-variable-buffer-local 'chess-pgn-current-game)
-(make-variable-buffer-local 'chess-pgn-current-index)
+(defvar-local chess-pgn-current-game nil)
+(defvar-local chess-pgn-current-index nil)
 
 (chess-message-catalog 'english
 		       '((could-not-read-pgn . "Could not read or find a PGN game")))
 
 ;;;###autoload
 (defun chess-pgn-read (&optional file)
-  "Read and display a PGN game after point."
+  "Read and display a PGN game after point.
+If FILE is non-nil (interactively, with a prefix argument), or no game
+is found after point, prompt for a PGN file to read from."
   (interactive "P")
   (if (or file (not (search-forward "[Event " nil t)))
       (setq file (read-file-name "Read a PGN game from file: ")))
@@ -316,10 +346,9 @@ PGN text."
            'chess-pgn-completions)
       (set (make-local-variable 'pcomplete-parse-arguments-function)
            'chess-pgn-current-word)
+      (add-hook 'completion-at-point-functions
+                #'pcomplete-completions-at-point nil t)
       (define-key map [tab] 'chess-pgn-complete-move))))
-
-;;;###autoload
-(defalias 'pgn-mode 'chess-pgn-mode)
 
 (defvar chess-pgn-bold-face 'bold)
 
@@ -340,28 +369,40 @@ PGN text."
 (defvar mm-inline-media-tests)
 (defvar mm-inlined-types)
 (defvar mm-automatic-display)
-(declare-function mm-display-inline-fontify "mm-decode")
+(declare-function mm-display-inline-fontify "mm-view")
 (declare-function pcomplete-parse-buffer-arguments "pcomplete")
 (declare-function pcomplete--here "pcomplete")
-(eval-after-load "mm-decode"
-  '(unless (fboundp 'mm-display-pgn-inline)
-     (defun mm-display-pgn-inline (handle)
-       (mm-display-inline-fontify handle 'chess-pgn-mode))
-     (push '("application/x-chess-pgn" mm-display-pgn-inline identity)
-	   mm-inline-media-tests)
-     (push "application/x-chess-pgn" mm-inlined-types)
-     (push "application/x-chess-pgn" mm-automatic-display)))
+(declare-function pcomplete-completions-at-point "pcomplete")
+
+(defun chess-pgn-mm-display-inline (handle)
+  "Display the PGN text of the MIME part HANDLE inline."
+  (mm-display-inline-fontify handle 'chess-pgn-mode))
+
+(defun chess-pgn-mm-register (&optional _file)
+  "Let `mm-decode' display PGN attachments inline once it is loaded."
+  (when (featurep 'mm-decode)
+    (remove-hook 'after-load-functions #'chess-pgn-mm-register)
+    (add-to-list 'mm-inline-media-tests
+		 '("application/x-chess-pgn" chess-pgn-mm-display-inline identity))
+    (add-to-list 'mm-inlined-types "application/x-chess-pgn")
+    (add-to-list 'mm-automatic-display "application/x-chess-pgn")))
+
+(if (featurep 'mm-decode)
+    (chess-pgn-mm-register)
+  (add-hook 'after-load-functions #'chess-pgn-mm-register))
 
 (defun chess-pgn-completions ()
   "Return a list of possible completions for the current move."
   (let ((position (chess-game-pos chess-pgn-current-game
 				  chess-pgn-current-index)))
     (while (pcomplete-here
-	    (mapcar 'chess-ply-to-algebraic
+	    (mapcar #'chess-ply-to-algebraic
 		    (chess-legal-plies position :color
 				       (chess-pos-side-to-move position)))))))
 
 (defun chess-pgn-current-word ()
+  "Return the parsed arguments of the move text being completed.
+Also update `chess-pgn-current-index'.  Used by pcomplete."
   (let ((here (point)))
     (if (setq chess-pgn-current-index (chess-pgn-index))
 	(save-restriction
@@ -369,16 +410,16 @@ PGN text."
 	  (pcomplete-parse-buffer-arguments)))))
 
 (defun chess-pgn-complete-move ()
+  "Complete the move at point, based on the legal moves in the game."
   (interactive)
   (save-restriction
     (narrow-to-region (point-min) (point))
     (chess-pgn-read-game))
-  (if (eq last-command 'chess-pgn-complete-move)
-      (setq last-command 'pcomplete))
-  (call-interactively 'pcomplete))
+  (completion-at-point))
 
 (defun chess-pgn-index (&optional location)
-  "Return the move index associated with point."
+  "Return the ply index associated with point.
+If LOCATION is non-nil, use it instead of point."
   (save-excursion
     (when location (goto-char location))
     (if (re-search-backward chess-pgn-move-regexp nil t)
@@ -418,7 +459,7 @@ PGN text."
 (defvar chess-game-inhibit-events)
 
 (defun chess-pgn-create-display ()
-  "Return the move index associated with point."
+  "Show the position at point in the PGN display, creating it if needed."
   ;; now find what position we're at in the game
   (save-excursion
     (when chess-pgn-current-game
@@ -454,23 +495,22 @@ This does not require that the buffer be in PGN mode."
       (chess-error 'could-not-read-pgn))))
 
 (defun chess-pgn-show-position ()
+  "Show the position at point of the PGN game in a chess display."
   (interactive)
-  (if (not (eq major-mode 'chess-pgn-mode))
+  (if (not (derived-mode-p 'chess-pgn-mode))
       (chess-pgn-visualize)
     (chess-pgn-read-game)
     (chess-pgn-create-display)))
 
 (defun chess-pgn-mouse-show-position (event)
+  "Show the position of the PGN game where mouse EVENT occurred."
   (interactive "e")
-  (if (fboundp 'event-window)		; XEmacs
-      (progn
-	(set-buffer (window-buffer (event-window event)))
-	(and (event-point event) (goto-char (event-point event))))
-    (set-buffer (window-buffer (posn-window (event-start event))))
-    (goto-char (posn-point (event-start event))))
+  (set-buffer (window-buffer (posn-window (event-start event))))
+  (goto-char (posn-point (event-start event)))
   (chess-pgn-show-position))
 
 (defun chess-pgn-insert-and-show-position ()
+  "Insert the typed character, then show the position at point."
   (interactive)
   (self-insert-command 1)
   (chess-pgn-show-position))

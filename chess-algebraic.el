@@ -149,12 +149,14 @@ This regexp handles both long and short form.")
 	    (nconc changes (list :san move)))
 
 	  (condition-case err
-	      (apply 'chess-ply-create position trust changes)
+	      (apply #'chess-ply-create position trust changes)
 	    (error
 	     (chess-error 'at-move-string
 			  move (error-message-string err)))))))))
 
 (defun chess-ply--move-text (ply long)
+  "Return the algebraic text of the move made by PLY.
+If LONG is non-nil, use long algebraic notation."
   (or
    (and (chess-ply-keyword ply :castle) "O-O")
    (and (chess-ply-keyword ply :long-castle) "O-O-O")

@@ -39,6 +39,10 @@
 			 (cannot-take-queen . "You cannot take the queen")))
 
 (defun chess-tutorial-knight-1 (game _ignore event &rest _args)
+  "Check the knight tutorial rules after each move in GAME.
+When EVENT is `move', congratulate the player once all pawns are
+taken, or undo the move if the queen could take the knight or if
+the queen itself was taken."
   (if (eq event 'move)
       (let ((position (chess-game-pos game)))
 	(if (null (chess-pos-search position ?p))

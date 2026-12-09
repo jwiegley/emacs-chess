@@ -19,6 +19,11 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with GNU Emacs.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; A module that saves the current game to `chess-autosave-file' after
+;; each move, so that it can be resumed later.
+
 ;;; Code:
 
 (require 'chess-game)
@@ -52,6 +57,7 @@ to the user."
 			 (autosave-available     . "There is an autosave file; type ~ after connecting to read it")))
 
 (defun chess-autosave-handler (game event &rest _args)
+  "Handle EVENT for GAME, saving it to `chess-autosave-file' after each move."
   (cond
    ((eq event 'initialize)
     (kill-buffer (current-buffer))
@@ -97,6 +103,7 @@ to the user."
 	(delete-file chess-autosave-file)))))
 
 (defun chess-prin1-ply (ply)
+  "Insert a readable representation of PLY into the current buffer."
   (insert "([")
   (let ((pos (chess-ply-pos ply)))
     (dotimes (i 74)
@@ -136,7 +143,7 @@ to the user."
     (message nil)))
 
 (defun chess-autosave-read (game _file)
-  "Read a chess game as raw Lisp from FILE." ;FIXME: `file' is not used!
+  "Read a chess GAME as raw Lisp from FILE." ;FIXME: `file' is not used!
   (goto-char (point-min))
   (chess-game-set-tags game (read (current-buffer)))
   (let* ((plies (read (current-buffer)))

@@ -69,6 +69,8 @@
   :group 'chess-sound)
 
 (defsubst chess-sound (file)
+  "Play the sound FILE.wav from `chess-sound-directory'.
+If the file is not readable, ring the bell instead."
   (ignore-errors
     (let ((wav (expand-file-name (concat file ".wav") chess-sound-directory)))
       (if (file-readable-p wav)
@@ -76,10 +78,14 @@
         (ding)))))
 
 (defsubst chess-sound-play (file)
-  (apply 'call-process chess-sound-program
+  "Play the sound FILE using `chess-sound-program'."
+  (apply #'call-process chess-sound-program
 	 nil nil nil (append chess-sound-args (list file))))
 
 (defun chess-sound-handler (game event &rest _args)
+  "Handle EVENT for GAME by playing the appropriate sounds.
+On `move', play a sound or announce the opponent's move, depending on
+`chess-sound-moves' and `chess-sound-voiced-moves'."
   (cond
    ((eq event 'initialize)
     (and (file-directory-p chess-sound-directory)

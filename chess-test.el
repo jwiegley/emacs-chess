@@ -27,6 +27,10 @@
 (require 'chess-game)
 
 (defun chess-test (&optional file start count)
+  "Check that the games in the chess database FILE can be read.
+Read COUNT games starting at index START, testing every move for
+legality, and signal an error if any game fails.  Missing
+arguments are taken from `command-line-args-left'."
   (unless file
     (setq file (nth 0 command-line-args-left)))
   (unless start
@@ -89,5 +93,7 @@
       (error "Failed to open chess database '%s'" file))
     (if error-occurred
 	(error "Some of the tests failed"))))
+
+(provide 'chess-test)
 
 ;;; chess-test.el ends here

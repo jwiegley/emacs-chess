@@ -59,6 +59,9 @@
 		(chess-game-move (chess-engine-game nil) move))))))))
 
 (defun chess-ucb-handler (game event &rest args)
+  "Handle EVENT with ARGS for GAME, using the UCB device.
+Start reading from `chess-ucb-device' on `initialize' and send
+moves, undos and orientation changes to the board."
   (unless chess-ucb-handling-event
     (cond
      ((eq event 'initialize)

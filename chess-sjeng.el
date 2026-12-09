@@ -18,6 +18,11 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; Engine module that plays against the Sjeng chess program, talking
+;; to it through its xboard protocol.
+
 ;;; Code:
 
 (require 'chess-common)
@@ -33,9 +38,7 @@
   :type 'file
   :group 'chess-sjeng)
 
-(defvar chess-sjeng-evaluation nil)
-
-(make-variable-buffer-local 'chess-sjeng-evaluation)
+(defvar-local chess-sjeng-evaluation nil)
 
 (defvar chess-sjeng-regexp-alist
   (list
@@ -62,6 +65,8 @@
 	    (error (match-string 0)))))))
 
 (defun chess-sjeng-handler (game event &rest args)
+  "Handle EVENT with ARGS for GAME in the Sjeng chess engine.
+Events not handled here are passed on to `chess-common-handler'."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
@@ -113,7 +118,7 @@
 	       (= 1 (mod (car args) 2)))
 	  (error "Cannot undo until after sjeng moves"))
 
-      (apply 'chess-common-handler game event args)))))
+      (apply #'chess-common-handler game event args)))))
 
 (provide 'chess-sjeng)
 

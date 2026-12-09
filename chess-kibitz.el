@@ -28,11 +28,8 @@
 
 (require 'chess-game)
 
-(defvar chess-kibitz-input-last nil)
-(defvar chess-kibitz-index nil)
-
-(make-variable-buffer-local 'chess-kibitz-input-last)
-(make-variable-buffer-local 'chess-kibitz-index)
+(defvar-local chess-kibitz-input-last nil)
+(defvar-local chess-kibitz-index nil)
 
 (define-derived-mode chess-kibitz-mode text-mode "Kibitz"
   "A mode for editing chess annotations."
@@ -44,6 +41,7 @@
 (defvar chess-module-game)
 
 (defun chess-kibitz-save ()
+  "Save the text typed since the last save as an annotation."
   (interactive)
   (let ((ann (buffer-substring-no-properties chess-kibitz-input-last
 					     (point-max))))
@@ -53,6 +51,8 @@
   (set-buffer-modified-p nil))
 
 (defun chess-kibitz-show-annotations (index)
+  "Show the annotations of the position at INDEX in the current buffer.
+Pop up the buffer if there are any."
   (setq chess-kibitz-index index)
   (erase-buffer)
   (let ((position (chess-game-pos chess-module-game index))
@@ -65,6 +65,7 @@
 	(display-buffer (current-buffer)))))
 
 (defun chess-kibitz-handler (game event &rest args)
+  "Handle EVENT with ARGS for GAME in the kibitz annotations module."
   (cond
    ((eq event 'initialize)
     (kill-buffer (current-buffer))

@@ -18,6 +18,11 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; Engine module that plays against the Stockfish chess program,
+;; talking to it through the UCI protocol.
+
 ;;; Code:
 
 (require 'chess-uci)
@@ -47,6 +52,8 @@
   "Patterns used to match stockfish output.")
 
 (defun chess-stockfish-handler (game event &rest args)
+  "Handle EVENT with ARGS for GAME in the Stockfish chess engine.
+Events not handled here are passed on to `chess-uci-handler'."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
@@ -61,7 +68,7 @@
 	       (= 1 (mod (car args) 2)))
 	  (error "Cannot undo until after stockfish moves"))
 
-      (apply 'chess-uci-handler game event args)))))
+      (apply #'chess-uci-handler game event args)))))
 
 (provide 'chess-stockfish)
 

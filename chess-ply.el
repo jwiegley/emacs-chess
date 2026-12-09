@@ -73,21 +73,24 @@
   (car ply))
 
 (defsubst chess-ply-set-pos (ply position)
-  "Set the base position of PLY."
+  "Set the base position of PLY to POSITION."
   (cl-assert (listp ply))
   (cl-assert (vectorp position))
   (setcar ply position))
 
 (defsubst chess-ply-changes (ply)
+  "Return the list of changes (squares and keywords) of PLY."
   (cl-assert (listp ply))
   (cdr ply))
 
 (defsubst chess-ply-set-changes (ply changes)
+  "Set the list of changes of PLY to CHANGES."
   (cl-assert (listp ply))
   (cl-assert (listp changes))
   (setcdr ply changes))
 
 (defun chess-ply-any-keyword (ply &rest keywords)
+  "Return the first of KEYWORDS present in the changes of PLY, or nil."
   (cl-assert (listp ply))
   (catch 'found
     (dolist (keyword keywords)
@@ -95,6 +98,8 @@
 	  (throw 'found keyword)))))
 
 (defun chess-ply-keyword (ply keyword)
+  "Return the value of KEYWORD in the changes of PLY.
+Return t if KEYWORD is the last element, and nil if it is absent."
   (cl-assert (listp ply))
   (cl-assert (symbolp keyword))
   (let ((item (memq keyword (chess-ply-changes ply))))
@@ -104,6 +109,9 @@
 	  (cadr item)))))
 
 (defun chess-ply-set-keyword (ply keyword &optional value)
+  "Set KEYWORD in the changes of PLY, with VALUE if non-nil.
+If KEYWORD is already present, only update its value when VALUE is
+non-nil.  Return VALUE."
   (cl-assert (listp ply))
   (cl-assert (symbolp keyword))
   (let* ((changes (chess-ply-changes ply))
@@ -131,9 +139,11 @@
 	 (cadr changes))))
 
 (defsubst chess-ply-next-pos (ply)
+  "Return the position that results from applying PLY.
+The result is computed once and cached in the :next-pos keyword."
   (cl-assert (listp ply))
   (or (chess-ply-keyword ply :next-pos)
-      (let ((position (apply 'chess-pos-move
+      (let ((position (apply #'chess-pos-move
 			     (chess-pos-copy (chess-ply-pos ply))
 			     (chess-ply-changes ply))))
 	(chess-pos-set-preceding-ply position ply)
@@ -146,7 +156,10 @@
     ("bishop" . ?b)))
 
 (defun chess-ply-castling-changes (position &optional long king-index)
-  "Create castling changes; this function supports Fischer Random castling."
+  "Create castling changes for the side to move in POSITION.
+If LONG is non-nil, castle queenside.  KING-INDEX, if given, is the
+index of the castling king, which also determines its color.
+This function supports Fischer Random castling."
   (cl-assert (vectorp position))
   (let* ((color (if king-index (< (chess-pos-piece position king-index) ?a)
                   (chess-pos-side-to-move position)))
@@ -171,27 +184,31 @@
 (chess-message-catalog 'english
 		       '((ambiguous-promotion . "Promotion without :promote keyword")))
 
-(defvar chess-ply-checking-mate nil)
+(defvar chess-ply-checking-mate nil
+  "Non-nil while `chess-ply-create' is testing for checkmate.")
 
 (defsubst chess-ply-create* (position)
+  "Create a ply with no changes, based on POSITION."
   (cl-assert (vectorp position))
   (list position))
 
-(defconst promotion-options
+(defconst chess-ply-promotion-options
   '((?q ?Q "[q]ueen")
     (?r ?R "(r)ook")
     (?b ?B "(b)ishop")
     (?n ?N "k(n)ight")))
 
-(defun ask-promotion (white)
-  (let ((prompts (mapcar (lambda (x) (nth 2 x)) promotion-options))
-        (choices (append '(?\n ?\r) (mapcar (lambda (x) (car x)) promotion-options))))
+(defun chess-ply-ask-promotion (white)
+  "Ask the user for a promotion piece and return it.
+If WHITE is non-nil, return an uppercase (white) piece character."
+  (let ((prompts (mapcar (lambda (x) (nth 2 x)) chess-ply-promotion-options))
+        (choices (append '(?\n ?\r) (mapcar (lambda (x) (car x)) chess-ply-promotion-options))))
     (nth (if white 1 0)
-         (or 
+         (or
           (assoc
-           (read-char-choice (concat "Promote to: " (mapconcat 'identity prompts " ") " ? ")
-                             choices t) promotion-options)
-          (car promotion-options)))))
+           (read-char-choice (concat "Promote to: " (mapconcat #'identity prompts " ") " ? ")
+                             choices t) chess-ply-promotion-options)
+          (car chess-ply-promotion-options)))))
 
 (defun chess-ply-create (position &optional valid-p &rest changes)
   "Create a ply from the given POSITION by applying the supplied CHANGES.
@@ -200,7 +217,9 @@ annotate the ply with :check or other modifiers as necessary.  It will
 also extend castling, and will prompt for a promotion piece.
 
 Note: Do not pass in the rook move if CHANGES represents a castling
-maneuver."
+maneuver.
+
+If VALID-P is non-nil, assume CHANGES are legal and skip validation."
   (cl-assert (vectorp position))
   (let ((ply (cons position changes)))
     (if (integerp (car changes))
@@ -239,8 +258,8 @@ maneuver."
                     (when (and (not (memq :promote changes))
                                (= (if color 0 7)
 				  (chess-index-rank (cadr changes))))
-                      (let ((promo (if is-pre-move (nth (if color 1 0) (car promotion-options))
-                                     (ask-promotion color))))
+                      (let ((promo (if is-pre-move (nth (if color 1 0) (car chess-ply-promotion-options))
+                                     (chess-ply-ask-promotion color))))
 			(nconc changes (list :promote promo))
 			(setq ply (cons position changes))))
 
@@ -288,7 +307,7 @@ maneuver."
     ply))
 
 (defsubst chess-ply-final-p (ply)
-  "Return non-nil if this is the last ply of a game/variation."
+  "Return non-nil if PLY is the last ply of a game/variation."
   (or (chess-ply-any-keyword ply :drawn :perpetual :repetition
 			     :flag-fell :resign :aborted)
       (chess-ply-any-keyword (chess-pos-preceding-ply
@@ -297,7 +316,9 @@ maneuver."
 (defvar chess-ply-throw-if-any nil)
 
 (defmacro chess-ply--add (rank-adj file-adj &optional pos)
-  "This is totally a shortcut."
+  "Add a ply moving `candidate' by RANK-ADJ and FILE-ADJ to `plies'.
+If POS is non-nil, use it as the target square instead.  This is a
+shortcut used by `chess-legal-plies', which binds the variables it uses."
   `(let ((target (or ,pos (chess-incr-index candidate ,rank-adj ,file-adj))))
      (if (and (or (not specific-target)
 		  (= target specific-target))
@@ -344,7 +365,7 @@ position object passed in."
    ((memq :any keywords)
     (let ((chess-ply-throw-if-any t))
       (catch 'any-found
-	(apply 'chess-legal-plies position (delq :any keywords)))))
+	(apply #'chess-legal-plies position (delq :any keywords)))))
    ((memq :color keywords)
     (let ((plies (list t)))
       (dolist (p (apply #'chess-pos-search* position (if (cadr (memq :color keywords))
@@ -436,7 +457,7 @@ position object passed in."
 		(if (or not-my-turn (chess-pos-piece-p position pos (not color)))
 		    (chess-ply--add nil nil pos))
 		(setq pos nil)))))
-         
+
 	 ;; the king is a trivial case of the queen, except when castling
 	 ((= test-piece ?K)
 	  (dolist (dir chess-king-directions)

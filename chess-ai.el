@@ -188,7 +188,7 @@ this ply depth limit has been reached."
   "Return an ordered list of all legal plies for POSITION.
 Move ordering is rather naive at the moment.  Capturing
 moves come first, the rest is sorted according to the square
-index."
+index.  If CAPTURE-ONLY is non-nil, return only capturing plies."
   (let* ((side-to-move (chess-pos-side-to-move position))
 	 (plies (chess-legal-plies position :color side-to-move)))
     (if (not capture-only)
@@ -209,7 +209,10 @@ index."
 ;;;; Searching
 
 (defun chess-ai-quiescence (position depth lower-bound upper-bound eval-fn)
-  "Try to find a quiet position by evaluating only capturing moves."
+  "Try to find a quiet position by evaluating only capturing moves.
+Search from POSITION at most DEPTH plies deep within the window
+LOWER-BOUND and UPPER-BOUND, scoring positions with EVAL-FN.
+Return the resulting lower bound."
   (let ((stand-pat (funcall eval-fn position)))
     (if (>= stand-pat upper-bound)
 	upper-bound
@@ -225,6 +228,10 @@ index."
 	lower-bound))))
 
 (defun chess-ai-search (position depth lower-bound upper-bound eval-fn)
+  "Return the alpha-beta score of POSITION searched DEPTH plies deep.
+LOWER-BOUND and UPPER-BOUND delimit the search window.  EVAL-FN is
+called to score leaf positions.  When `chess-ai-quiescence' is
+non-nil, leaf positions are extended with a quiescence search."
   (if (zerop depth)
       (if chess-ai-quiescence
 	  (chess-ai-quiescence position chess-ai-quiescence-depth
@@ -243,10 +250,11 @@ index."
 	lower-bound))))
 
 (defun chess-ai-eval (position depth lower-bound upper-bound eval-fn)
-  "Evaluate POSITION using a simple alpha-beta search algorithm using at least
-DEPTH plies.  If `chess-ai-quiescence' is non-nil additionally only capturing
-moves are examined until a quiet position is reached.  EVAL-FN is called
-for all leave nodes of the resulting tree.
+  "Evaluate POSITION using a simple alpha-beta search algorithm.
+At least DEPTH plies are searched within the window LOWER-BOUND and
+UPPER-BOUND.  If `chess-ai-quiescence' is non-nil additionally only
+capturing moves are examined until a quiet position is reached.
+EVAL-FN is called for all leave nodes of the resulting tree.
 A `cons' cell is returned where `cdr' is the supposedly best move from POSITION
 and `car' is the score of that move.  If there is no legal move from POSITION
 \(or DEPTH is 0), `cdr' will be nil."
@@ -300,12 +308,15 @@ and `car' is the score of that move.  If there is no legal move from POSITION
 
 (defun chess-ai-best-move (position &optional depth eval-fn)
   "Find the best move for POSITION.
-DEPTH defaults to the value of `chess-ai-depth'."
+DEPTH defaults to the value of `chess-ai-depth'.  EVAL-FN is used to
+score positions and defaults to `chess-ai-eval-static'."
   (cdr (chess-ai-eval position (or depth chess-ai-depth)
 		      (1+ most-negative-fixnum) most-positive-fixnum
 		      (or eval-fn #'chess-ai-eval-static))))
 
 (defun chess-ai-handler (game event &rest args)
+  "Handle EVENT for GAME on behalf of the built-in Emacs AI engine.
+ARGS are passed to `chess-common-handler' for unhandled events."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
@@ -333,7 +344,7 @@ DEPTH defaults to the value of `chess-ai-depth'."
 		       (chess-ai-best-move position))))))
 
      (t
-      (apply 'chess-common-handler game event args)))))
+      (apply #'chess-common-handler game event args)))))
 
 (provide 'chess-ai)
 ;;; chess-ai.el ends here

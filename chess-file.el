@@ -29,14 +29,15 @@
 
 (require 'chess-fen)
 
-(defvar chess-file-locations nil
-  "A list of starting positions of individual records of this collection.")
-(make-variable-buffer-local 'chess-file-locations)
+(declare-function chess-game-data "chess-game" (game key))
+(declare-function chess-game-set-data "chess-game" (game key value))
 
-(defvar chess-file-type nil
+(defvar-local chess-file-locations nil
+  "A list of starting positions of individual records of this collection.")
+
+(defvar-local chess-file-type nil
   "The file format type of this database instance (a symbol).
 See `chess-file-types' for details.")
-(make-variable-buffer-local 'chess-file-type)
 
 (defvar chess-file-types
   `((pgn "^\\[Event " chess-pgn-to-game chess-game-to-pgn (?\n ?\n))
@@ -51,7 +52,8 @@ object from/into the buffer and SEPARATOR is a list of characters to insert
 inbetween of individual records.")
 
 (defun chess-file-handler (event &rest args)
-  "Event handler for file database objects."
+  "Event handler for file database objects.
+Handle EVENT with ARGS for the current file database buffer."
   (cond
    ((eq event 'open)
     (with-current-buffer (find-file-noselect (car args))
@@ -105,7 +107,7 @@ inbetween of individual records.")
     (goto-char (point-max))
     (while (memq (char-before) '(?  ?\t ?\n ?\r))
       (delete-char -1))
-    (apply 'insert (nth 4 (assq chess-file-type chess-file-types)))
+    (apply #'insert (nth 4 (assq chess-file-type chess-file-types)))
     (push (point) chess-file-locations)
     (funcall (nth 3 (assq chess-file-type chess-file-types)) (car args))
     (1- (chess-file-handler 'count)))
