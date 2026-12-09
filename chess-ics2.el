@@ -2,6 +2,26 @@
 ;;
 ;; Author: Dmitry "Troydm" Geurkov (dgeurkov@gmail.com)
 
+;; This is free software; you can redistribute it and/or modify it under
+;; the terms of the GNU General Public License as published by the Free
+;; Software Foundation; either version 3, or (at your option) any later
+;; version.
+;;
+;; This is distributed in the hope that it will be useful, but WITHOUT
+;; ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+;; FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+;; for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with GNU Emacs.  If not, see <http://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; A chessboard display module based on the ICS1 ASCII display, using
+;; Unicode chess symbols and colored squares.
+
+;;; Code:
+
 (require 'chess-display)
 (require 'chess-engine)
 
@@ -87,6 +107,7 @@
 ;;; Code:
 
 (defun chess-ics2-handler (event &rest args)
+  "Handle display EVENT with ARGS for the ICS2 display."
   (cond
    ((eq event 'initialize) t)
 
@@ -94,21 +115,24 @@
     (funcall chess-ics2-popup-function))
 
    ((eq event 'draw)
-    (apply 'chess-ics2-draw args))
+    (apply #'chess-ics2-draw args))
 
    ((eq event 'draw-square)
-    (apply 'chess-ics2-draw-square args))
+    (apply #'chess-ics2-draw-square args))
 
    ((eq event 'highlight)
-    (apply 'chess-ics2-highlight args))))
+    (apply #'chess-ics2-highlight args))))
 
 (defun chess-ics2-popup ()
+  "Pop up the ICS2 display in a window or a separate frame."
   (if chess-ics2-separate-frame
       (chess-display-popup-in-frame 21 43 nil nil t)
     (chess-display-popup-in-window)))
 
 
 (defsubst chess-ics2-piece-text (piece rank file)
+  "Return the display string for PIECE on the square at RANK and FILE.
+The string is propertized with a face depending on the square color."
   (let ((p (char-to-string (cdr (assq piece chess-ics2-piece-chars))))
 	(a (% (+ rank file) 2)))
     (add-text-properties 0 1 (list 'face (if (> piece ?a)
@@ -119,11 +143,13 @@
     p))
 
 (defun chess-ics2-piece-text-draw (piece rank file)
+  "Insert PIECE followed by a blank, for the square at RANK and FILE."
   (insert (chess-ics2-piece-text piece rank file))
   (insert (chess-ics2-piece-text ?  rank file)))
 
 (defsubst chess-ics2-draw-square (pos piece index)
-  "Draw a piece image at point on an already drawn display."
+  "Draw PIECE at buffer position POS on an already drawn display.
+INDEX is the board index of the square being drawn."
   (save-excursion
     (let ((inhibit-redisplay t))
       (message (concat (int-to-string pos) " " (int-to-string index) " "
@@ -168,6 +194,9 @@ PERSPECTIVE is t for white or nil for black."
     (goto-char pos)))
 
 (defun chess-ics2-highlight (index &optional mode)
+  "Highlight the square at INDEX according to MODE.
+MODE is :selected, :unselected or a color name for
+`chess-display-get-face'."
   (let* ((pos (chess-display-index-pos nil index))
          (piece (chess-pos-piece (chess-display-position nil) index))
          (a (% (+ (/ index 8) (% index 8)) 2)))
@@ -187,7 +216,8 @@ PERSPECTIVE is t for white or nil for black."
 			       (chess-display-get-face mode))))))
 
 (defun chess-ics2-debug-position (&optional position)
-  "This is a debugging function, and not meant from general use."
+  "Draw POSITION, or the current engine position, in the scratch buffer.
+This is a debugging function, and not meant for general use."
   (interactive)
   (let ((pos (or position (chess-engine-position nil))))
     (with-current-buffer (get-buffer-create "*scratch*")

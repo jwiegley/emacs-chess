@@ -36,19 +36,12 @@
 (require 'chess-ply)
 (require 'chess-pos)
 
-(defvar chess-input-move-string "")
-(defvar chess-input-moves-pos nil)
-(defvar chess-input-moves nil)
-(defvar chess-input-position-function nil)
-(defvar chess-input-my-color-function nil)
-(defvar chess-input-move-function nil)
-
-(make-variable-buffer-local 'chess-input-move-string)
-(make-variable-buffer-local 'chess-input-moves-pos)
-(make-variable-buffer-local 'chess-input-moves)
-(make-variable-buffer-local 'chess-input-position-function)
-(make-variable-buffer-local 'chess-input-my-color-function)
-(make-variable-buffer-local 'chess-input-move-function)
+(defvar-local chess-input-move-string "")
+(defvar-local chess-input-moves-pos nil)
+(defvar-local chess-input-moves nil)
+(defvar-local chess-input-position-function nil)
+(defvar-local chess-input-my-color-function nil)
+(defvar-local chess-input-move-function nil)
 
 (defun chess-input-test-move (ply)
   "Return the given PLY if it matches the user's current input."
@@ -72,15 +65,18 @@
     ply))
 
 (defsubst chess-input-display-moves (&optional move-list)
+  "Display the current input string and the moves matching it.
+If MOVE-LIST is non-nil, display those moves instead."
   (if (> (length chess-input-move-string) 0)
       (message "[%s] %s" chess-input-move-string
 	       (mapconcat #'chess-ply-to-algebraic
 			  (or move-list
-			      (delq nil (mapcar 'chess-input-test-move
+			      (delq nil (mapcar #'chess-input-test-move
 						(cdr chess-input-moves))))
 			  " "))))
 
 (defun chess-input-shortcut-delete ()
+  "Delete the last character of the move being typed."
   (interactive)
   (when (and chess-input-move-string
 	     (stringp chess-input-move-string)
@@ -90,6 +86,9 @@
     (chess-input-display-moves)))
 
 (defun chess-input-shortcut (&optional display-only)
+  "Add the last typed character to the move being entered.
+When the input matches a single legal move, make that move.
+If DISPLAY-ONLY is non-nil, do not add the character, just update."
   (interactive)
   (let* ((position (funcall chess-input-position-function))
 	 (color (funcall chess-input-my-color-function))
@@ -133,7 +132,7 @@
 		   (lambda (left right)
 		     (string-lessp (chess-ply-to-algebraic left)
 				   (chess-ply-to-algebraic right))))))))))
-  (let ((moves (delq nil (mapcar 'chess-input-test-move
+  (let ((moves (delq nil (mapcar #'chess-input-test-move
 				 (cdr chess-input-moves)))))
     (cond
      ((or (= (length moves) 1)

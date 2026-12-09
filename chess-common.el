@@ -35,12 +35,13 @@
 (require 'chess-engine)
 (require 'chess-message)
 
-(defvar chess-common-engine-name nil)
-(defvar chess-common-temp-files nil)
-(make-variable-buffer-local 'chess-common-engine-name)
-(make-variable-buffer-local 'chess-common-temp-files)
+(defvar-local chess-common-engine-name nil)
+(defvar-local chess-common-temp-files nil)
 
 (defmacro chess-with-temp-file (&rest body)
+  "Evaluate BODY in a buffer that is then written to a new temp file.
+The file is recorded for deletion when the engine is destroyed.
+Return the file name."
   `(let ((file (make-temp-file "chess")))
      (with-temp-file file
        ,@body)
@@ -58,7 +59,8 @@
 			 (not-yet-implemented   . "This feature is not yet implemented")))
 
 (defun chess-common-handler (game event &rest args)
-  "Initialize the network chess engine."
+  "Handle EVENT with ARGS for GAME, for engines using the xboard protocol.
+On `initialize', the first element of ARGS is the engine name."
   (cond
    ((eq event 'initialize)
     (let* ((name (car args))
@@ -69,7 +71,7 @@
       (unless (and (boundp path) (symbol-value path))
 	(chess-error 'could-not-find-engine name path))
       (setq proc (start-process (concat "chess-" name)
-				(current-buffer) (symbol-value path) 
+				(current-buffer) (symbol-value path)
                                 (if (and (boundp args) (symbol-value args))
                                     (substitute-in-file-name (symbol-value args)) "")))
       (chess-message 'starting-engine-done name)

@@ -27,9 +27,7 @@
 
 (require 'chess-module)
 
-(defvar chess-chat-input-last nil)
-
-(make-variable-buffer-local 'chess-chat-input-last)
+(defvar-local chess-chat-input-last nil)
 
 (define-derived-mode chess-chat-mode text-mode "Chat"
   "A mode for editing chess annotations."
@@ -40,6 +38,7 @@
     (define-key map [(control ?m)] 'chess-chat-send)))
 
 (defun chess-chat-send ()
+  "Send the text typed since the last chat line to the game."
   (interactive)
   (chess-game-run-hooks chess-module-game 'chat
 			(buffer-substring-no-properties
@@ -48,6 +47,9 @@
   (set-buffer-modified-p nil))
 
 (defun chess-chat-handler (_game event &rest args)
+  "Handle EVENT with ARGS for the chat module.
+On `initialize' create the *Chat* buffer, and on `chat' insert
+the received text, the first element of ARGS."
   (cond
    ((eq event 'initialize)
     (kill-buffer (current-buffer))

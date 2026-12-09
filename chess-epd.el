@@ -41,6 +41,7 @@
 (require 'chess-var)
 
 (defun chess-epd-annotation-to-string (annotation)
+  "Convert the EPD ANNOTATION, a (OPCODE . VALUE) pair, to a string."
   (let ((opcode (car annotation))
 	(value (cdr annotation)))
     (cond
@@ -58,8 +59,8 @@
       (format "%S%s;" opcode (if (eq value t) "" (format " %s" value)))))))
 
 (defun chess-pos-to-epd (position)
-  "Convert a chess POSITION to a string representation in extended
-position description format."
+  "Convert a chess POSITION to a string in EPD format.
+EPD is the extended position description format."
   (cl-assert position)
   (concat (chess-pos-to-fen position)
 	  (when (consp (chess-pos-annotations position))
@@ -89,14 +90,21 @@ and advance point after the correctly parsed position."
     (cdr positions)))
 
 (defsubst chess-game-to-epd (game &optional to-string index)
+  "Convert the position of GAME at INDEX to EPD format.
+If TO-STRING is non-nil, return it as a string, otherwise insert it
+followed by a newline at point."
   (if to-string
       (chess-pos-to-epd (chess-game-pos game index))
     (insert (chess-pos-to-epd (chess-game-pos game index)) ?\n)))
 
 (defsubst chess-epd-to-game (&optional string)
+  "Create a new game starting from the EPD position in STRING.
+If STRING is nil, read the position from the current buffer."
   (chess-game-create (chess-epd-to-pos string)))
 
 (defun chess-epd-parse ()
+  "Parse the next EPD record after point in the current buffer.
+Return the resulting position, or nil if none is found."
   (when (re-search-forward chess-fen-regexp nil t)
     (let ((pos (chess-fen-to-pos (match-string 0))))
       (while (= 1 (skip-chars-forward " "))

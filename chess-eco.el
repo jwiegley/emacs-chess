@@ -18,6 +18,11 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; Classify the opening of a chess game using the ECO (Encyclopaedia
+;; of Chess Openings) codes, and announce it as the game is played.
+
 ;;; Code:
 
 (require 'chess-game)
@@ -35,7 +40,7 @@
   :type 'integer)
 
 (defvar chess-eco-hash-table
-  (when (file-exists-p 
+  (when (file-exists-p
 	 (expand-file-name "chess-eco.fen"
 			   (file-name-directory load-file-name)))
     (with-temp-buffer
@@ -68,7 +73,7 @@
 			   (car entry) (cadr entry))
 		  (let ((pos (chess-pos-create)))
 		    (mapc (lambda (move)
-			    (apply 'chess-pos-move
+			    (apply #'chess-pos-move
 				   pos (chess-ply-changes
 					(chess-algebraic-to-ply pos move))))
 			  (split-string (car (cddr entry)) " " t))
@@ -77,10 +82,11 @@
 	       (current-buffer))
 	(write-file (cadr command-line-args-left))))))
 
-(defvar chess-eco-last-opening nil)
-(make-variable-buffer-local 'chess-eco-last-opening)
+(defvar-local chess-eco-last-opening nil)
 
 (defun chess-eco-classify (game)
+  "Return the ECO entry of the last known opening position in GAME.
+Return nil if no position of GAME is a known opening."
   (when chess-eco-hash-table
     (let ((plies (chess-game-plies game))
 	  found)
@@ -96,7 +102,7 @@
 		       '((announce-opening . "%s (ECO code %s)")))
 
 (defun chess-eco-handler (game event &rest _args)
-  "Handle for the `chess-eco' module.
+  "Handle EVENT for GAME in the `chess-eco' module.
 If you add `chess-eco' to `chess-default-modules', this handler will
 try to figure out if the current position of a game does match a
 well known chess opening position."
@@ -113,6 +119,8 @@ well known chess opening position."
 	  (chess-message 'announce-opening (car info) (cadr info))))))))
 
 (defun chess-eco-parse-scid-eco ()
+  "Parse SCID ECO entries from point in the current buffer.
+Return a list of (CODE NAME MOVES) entries."
   (let ((result (list t)))
     (while (re-search-forward
 	    "\\([A-E][0-9][0-9]\\([a-z][0-9]?\\)?\\) \"\\([^\"]+\\)\"[\n ]+\\([^*]*\\|\n\\) +\\*"
@@ -134,4 +142,4 @@ well known chess opening position."
 
 (provide 'chess-eco)
 
-;;; chess-ecos.el ends here
+;;; chess-eco.el ends here

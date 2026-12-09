@@ -19,6 +19,10 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; Engine module that lets you play chess against the phalanx program.
+
 ;;; Code:
 
 (require 'chess-common)
@@ -46,6 +50,9 @@
 	    (error (match-string 1)))))))
 
 (defun chess-phalanx-handler (game event &rest args)
+  "Handle EVENT with ARGS for the phalanx engine playing GAME.
+Start the phalanx process on `initialize', deactivate GAME on
+`resign' and pass other events to `chess-common-handler'."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
@@ -61,7 +68,7 @@
       (chess-game-set-data game 'active nil))
 
      (t
-      (apply 'chess-common-handler game event args)))))
+      (apply #'chess-common-handler game event args)))))
 
 (provide 'chess-phalanx)
 

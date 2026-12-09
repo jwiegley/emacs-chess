@@ -30,9 +30,14 @@
 
 ;;; Code:
 
-(defvar chess-message-catalog nil)
+(defvar chess-message-catalog nil
+  "Alist of message catalogs, keyed by language symbol.
+Each catalog is an alist mapping message keys to format strings.")
 
 (defun chess-message-catalog (catalog definitions)
+  "Add DEFINITIONS to the message catalog for language CATALOG.
+DEFINITIONS is an alist of (KEY . FORMAT-STRING); existing keys are
+overwritten."
   (let ((entry (assq catalog chess-message-catalog)))
     (if entry
 	(dolist (def definitions)
@@ -43,17 +48,21 @@
       (push (cons catalog definitions) chess-message-catalog))))
 
 (defun chess-string (key &rest arguments)
+  "Return the message for KEY, formatted with ARGUMENTS.
+The message is looked up in the catalog for `chess-message-language'."
   (let* ((entry (assq chess-message-language chess-message-catalog))
 	 (msg (and entry (cdr (assq key (cdr entry))))))
     (if msg
-	(apply 'format msg arguments)
+	(apply #'format msg arguments)
       (format "Message not found: %s" key))))
 
 (defsubst chess-message (key &rest arguments)
-  (message (apply 'chess-string key arguments)))
+  "Display the message for KEY, formatted with ARGUMENTS."
+  (message (apply #'chess-string key arguments)))
 
 (defsubst chess-error (key &rest arguments)
-  (error (apply 'chess-string key arguments)))
+  "Signal an error with the message for KEY, formatted with ARGUMENTS."
+  (error (apply #'chess-string key arguments)))
 
 (put 'chess-message-catalog 'lisp-indent-function 1)
 

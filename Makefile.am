@@ -3,7 +3,7 @@ CLEANFILES     = TAGS chess-auto.el auto-autoloads.el
 EXTRA_DIST     = autogen.sh chess-auto.el.in chess-eco.pos chess-polyglot.bin doc/chess.pdf
 DISTCLEANFILES = chess-eco.fen doc/chess.info doc/chess.pdf $(TESTS)
 info_TEXINFOS  = doc/chess.texi
-dist_lisp_DATA = _pkg.el chess-eco.fen
+dist_lisp_DATA = chess-eco.fen
 
 dist_lisp_LISP =	   \
 	chess-pos.el       \

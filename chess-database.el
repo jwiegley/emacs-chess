@@ -19,6 +19,11 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; Generic interface to chess game databases.  The actual storage is
+;; handled by modules such as chess-scid and chess-file.
+
 ;;; Code:
 
 (require 'chess-message)
@@ -32,15 +37,14 @@
   :type '(repeat (symbol :tag "Module"))
   :group 'chess-database)
 
-(defvar chess-database-handler nil)
-
-(make-variable-buffer-local 'chess-database-handler)
+(defvar-local chess-database-handler nil)
 
 (chess-message-catalog 'english
 		       '((no-such-database . "There is no such chess database module '%s'")))
 
 (defun chess-database-do-open (module file)
-  "Returns the opened database object, or nil."
+  "Open FILE using the database MODULE (a symbol).
+Return the opened database object, or nil."
   (let* ((name (symbol-name module))
 	 (handler (intern-soft (concat name "-handler"))))
     (unless handler
@@ -49,12 +53,14 @@
       (when buffer
 	(with-current-buffer buffer
 	  (setq chess-database-handler handler)
-	  (add-hook 'kill-buffer-hook 'chess-database-close nil t)
-	  (add-hook 'after-revert-hook 'chess-database-rescan nil t)
+	  (add-hook 'kill-buffer-hook #'chess-database-close nil t)
+	  (add-hook 'after-revert-hook #'chess-database-rescan nil t)
 	  (current-buffer))))))
 
 (defun chess-database-open (file &optional module)
-  "Returns the opened database object, or nil."
+  "Open the database FILE.
+If MODULE is nil, try each module in `chess-database-modules' in turn.
+Return the opened database object, or nil."
   (if module
       (chess-database-do-open module file)
     (let (result)
@@ -67,25 +73,31 @@
       result)))
 
 (defsubst chess-database-command (database event &rest args)
+  "Call the handler of DATABASE with EVENT (a symbol) and ARGS."
   (with-current-buffer database
     (apply chess-database-handler event args)))
 
 (defun chess-database-close (&optional database)
+  "Save and close DATABASE, killing its buffer.
+If DATABASE is nil, use the current buffer."
   (let ((buf (or database (current-buffer))))
     (when (buffer-live-p buf)
       (with-current-buffer buf
-	(remove-hook 'kill-buffer-hook 'chess-database-close t))
+	(remove-hook 'kill-buffer-hook #'chess-database-close t))
       (chess-database-save buf)
       (chess-database-command buf 'close)
       (kill-buffer buf))))
 
 (defun chess-database-save (database)
+  "Save DATABASE."
   (chess-database-command database 'save))
 
 (defun chess-database-rescan (&optional database)
+  "Rescan the contents of DATABASE."
   (chess-database-command database 'rescan))
 
 (defun chess-database-count (database)
+  "Return the number of games in DATABASE."
   (chess-database-command database 'count))
 
 (defun chess-database-read-only-p (database)
@@ -101,9 +113,12 @@
   (chess-database-command database 'read index))
 
 (defun chess-database-write (database game)
+  "Write GAME to DATABASE as a new game."
   (chess-database-command database 'write game))
 
 (defun chess-database-replace (database game &optional index)
+  "Replace the game at INDEX in DATABASE with GAME.
+If INDEX is nil, the game's own \\='database-index data is used."
   (chess-database-command database 'replace game index))
 
 (defun chess-database-query (database &rest terms)
@@ -111,7 +126,7 @@
 TERMS is partly dependent on the chess-database module in use.
 chess-scid:
  tree-search GAME: Perform a tree search on the last position of GAME."
-  (apply 'chess-database-command database 'query terms))
+  (apply #'chess-database-command database 'query terms))
 
 (provide 'chess-database)
 

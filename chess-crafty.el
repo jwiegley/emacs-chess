@@ -19,6 +19,11 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; Engine module that plays against the Crafty chess program, talking
+;; to it through its xboard protocol.
+
 ;;; Code:
 
 (require 'chess-common)
@@ -36,18 +41,15 @@
   :group 'chess-crafty)
 
 (defcustom chess-crafty-args "bookpath=$HOME/.crafty logpath=$HOME/.crafty tbpath=$HOME/.crafty"
-  "Command line arguments to crafty executable"
+  "Command line arguments to crafty executable."
   :type 'string
   :group 'chess-crafty)
 
-(defvar chess-crafty-evaluation nil)
+(defvar-local chess-crafty-evaluation nil
+  "Last position evaluation reported by Crafty, or nil if none yet.")
 
-(make-variable-buffer-local 'chess-crafty-evaluation)
-
-(defvar chess-crafty-analyzing-p nil
+(defvar-local chess-crafty-analyzing-p nil
   "Non-nil if Crafty is currently in analysis mode.")
-
-(make-variable-buffer-local 'chess-crafty-analyzing-p)
 
 (defvar chess-crafty-regexp-alist
   (list
@@ -101,7 +103,7 @@
 				     (chess-var-pos var)
 				     (match-string-no-properties 0))))
 			   (unless ply
-			     (error "unable to read move '%s'"
+			     (error "Unable to read move '%s'"
 				    (match-string-no-properties 0)))
 			   (chess-var-move var ply))))
 		       (skip-chars-forward " "))
@@ -124,6 +126,8 @@
 	    (error (match-string 0)))))))
 
 (defun chess-crafty-handler (game event &rest args)
+  "Handle EVENT with ARGS for GAME in the Crafty chess engine.
+Events not handled here are passed on to `chess-common-handler'."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
@@ -179,7 +183,7 @@
 	       (= 1 (mod (car args) 2)))
 	  (error "Cannot undo until after crafty moves"))
 
-      (apply 'chess-common-handler game event args)))))
+      (apply #'chess-common-handler game event args)))))
 
 (provide 'chess-crafty)
 

@@ -28,7 +28,8 @@
 (require 'chess-engine)
 
 (defun chess-link-response-handler (event &rest args)
-  "This function handles responses from the bot's computing engine."
+  "Handle EVENT with ARGS coming from one of the linked engines.
+Process the event locally, then relay it to the other engine."
   (let ((first-engine
 	 (chess-game-data (chess-engine-game nil) 'first-engine))
 	(second-engine
@@ -42,10 +43,10 @@
      (t
       (let ((chess-engine-inhibit-auto-pass t))
 	(setq return-value
-	      (apply 'chess-engine-default-handler event args)))
+	      (apply #'chess-engine-default-handler event args)))
 
       ;; but now transfer the event to the other engine
-      (apply 'chess-engine-command
+      (apply #'chess-engine-command
 	     (if (eq (current-buffer) first-engine)
 		 second-engine
 	       first-engine) event args)
@@ -53,7 +54,7 @@
       return-value))))
 
 (defun chess-link-connect (first-engine second-engine)
-  "Connect two engines, so that they rely events back and forth."
+  "Connect FIRST-ENGINE and SECOND-ENGINE to relay events back and forth."
   (chess-engine-set-response-handler first-engine
 				     'chess-link-response-handler)
   (chess-engine-set-response-handler second-engine
@@ -62,8 +63,9 @@
 ;;;###autoload
 (defun chess-link (first-engine-type second-engine-type)
   "Play out a game between two engines, and watch the progress.
-If you want to run an engine as a bot, make the transport the first
-engine, and the computer the second engine."
+FIRST-ENGINE-TYPE and SECOND-ENGINE-TYPE are engine names without the
+\"chess-\" prefix.  If you want to run an engine as a bot, make the
+transport the first engine, and the computer the second engine."
   (interactive "sFirst engine: \nsSecond engine: ")
   (setq first-engine-type (intern (concat "chess-" first-engine-type))
 	second-engine-type (intern (concat "chess-" second-engine-type)))

@@ -18,9 +18,16 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; A chessboard display module that draws the board using ASCII
+;; characters, in the style of the classic ICS1 board.
+
 ;;; Code:
 
 (require 'chess-display)
+
+(declare-function chess-engine-position "chess-engine" (engine))
 
 (defgroup chess-ics1 nil
   "The ICS1 style ASCII display."
@@ -56,9 +63,8 @@
   :type 'boolean
   :group 'chess-ics1)
 
-;;; Code:
-
 (defun chess-ics1-handler (event &rest args)
+  "Handle display EVENT with ARGS for the ICS1 display."
   (cond
    ((eq event 'initialize) t)
 
@@ -66,20 +72,22 @@
     (funcall chess-ics1-popup-function))
 
    ((eq event 'draw)
-    (apply 'chess-ics1-draw args))
+    (apply #'chess-ics1-draw args))
 
    ((eq event 'draw-square)
-    (apply 'chess-ics1-draw-square args))
+    (apply #'chess-ics1-draw-square args))
 
    ((eq event 'highlight)
-    (apply 'chess-ics1-highlight args))))
+    (apply #'chess-ics1-highlight args))))
 
 (defun chess-ics1-popup ()
+  "Pop up the ICS1 display in a window or a separate frame."
   (if chess-ics1-separate-frame
       (chess-display-popup-in-frame 21 43 nil nil t)
     (chess-display-popup-in-window)))
 
 (defsubst chess-ics1-piece-text (piece)
+  "Return the character PIECE as a string, propertized with its face."
   (let ((p (char-to-string piece)))
     (add-text-properties 0 1 (list 'face (if (> piece ?a)
 					     'chess-ics1-black-face
@@ -87,7 +95,8 @@
     p))
 
 (defsubst chess-ics1-draw-square (pos piece index)
-  "Draw a piece image at point on an already drawn display."
+  "Draw PIECE at buffer position POS on an already drawn display.
+INDEX is the board index of the square being drawn."
   (save-excursion
     (let ((inhibit-redisplay t))
       (goto-char pos)
@@ -132,6 +141,9 @@ PERSPECTIVE is t for white or nil for black."
     (goto-char pos)))
 
 (defun chess-ics1-highlight (index &optional mode)
+  "Highlight the square at INDEX according to MODE.
+MODE is :selected, :unselected or a color name for
+`chess-display-get-face'."
   (let ((pos (chess-display-index-pos nil index))
         (piece (chess-pos-piece (chess-display-position nil) index)))
     (put-text-property pos (save-excursion
@@ -149,7 +161,8 @@ PERSPECTIVE is t for white or nil for black."
 			       (chess-display-get-face mode))))))
 
 (defun chess-debug-position (&optional position)
-  "This is a debugging function, and not meant from general use."
+  "Draw POSITION, or the current engine position, in the scratch buffer.
+This is a debugging function, and not meant for general use."
   (interactive)
   (let ((pos (or position (chess-engine-position nil))))
     (with-current-buffer (get-buffer-create "*scratch*")

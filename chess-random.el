@@ -24,10 +24,11 @@
 
 (require 'chess-pos)
 
-(defvar pieces-vector [?r ?n ?b ?q ?k ?b ?n ?r])
+(defvar chess-random-pieces-vector [?r ?n ?b ?q ?k ?b ?n ?r])
 
 (defun chess-shuffle-vector (vector)
-  "Randomly permute the elements of VECTOR (all permutations equally likely)"
+  "Randomly permute the elements of VECTOR.
+All permutations are equally likely."
   (let ((i 0)
 	j
 	temp
@@ -45,7 +46,7 @@
   "Generate a Fischer Random style position."
   (let (pieces position)
     (while (null position)
-      (setq pieces (chess-shuffle-vector pieces-vector))
+      (setq pieces (chess-shuffle-vector chess-random-pieces-vector))
       (let (first-bishop first-rook king)
 	(catch 'retry
 	  (dotimes (i 8)

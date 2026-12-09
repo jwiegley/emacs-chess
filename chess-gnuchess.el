@@ -19,6 +19,10 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; Engine module that lets you play chess against GNU Chess.
+
 ;;; Code:
 
 (require 'chess-common)
@@ -34,8 +38,7 @@
   :type 'file
   :group 'chess-gnuchess)
 
-(defvar chess-gnuchess-bad-board nil)
-(make-variable-buffer-local 'chess-gnuchess-bad-board)
+(defvar-local chess-gnuchess-bad-board nil)
 
 (defvar chess-gnuchess-regexp-alist
   (list
@@ -57,6 +60,8 @@
 	    (setq chess-gnuchess-bad-board t))))))
 
 (defun chess-gnuchess-handler (game event &rest args)
+  "Handle EVENT with ARGS for the gnuchess engine playing GAME.
+Events not handled specially are passed to `chess-common-handler'."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
@@ -95,7 +100,7 @@
 	(setq chess-gnuchess-bad-board nil)))
 
      (t
-      (apply 'chess-common-handler game event args)))))
+      (apply #'chess-common-handler game event args)))))
 
 (provide 'chess-gnuchess)
 

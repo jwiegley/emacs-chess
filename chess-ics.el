@@ -68,8 +68,6 @@ The format of each entry is:
 			       (repeat string))))
   :group 'chess-ics)
 
-
-
 (defcustom chess-ics-initial-commands
   (list
    (list "freechess.org"
@@ -103,27 +101,22 @@ string which should be sent (newline characters will be added automatically.)"
   :group 'chess-ics
   :type 'regexp)
 
-(defvar chess-ics-server nil
+(defvar-local chess-ics-server nil
   "The ICS server name of this connection.")
-(make-variable-buffer-local 'chess-ics-server)
 
-(defvar chess-ics-handle nil
+(defvar-local chess-ics-handle nil
   "The ICS handle of this connection.")
-(make-variable-buffer-local 'chess-ics-handle)
 
-(defvar chess-ics-password nil
+(defvar-local chess-ics-password nil
   "Password to use to identify to the server.")
-(make-variable-buffer-local 'chess-ics-password)
 
-(defvar chess-ics-handling-login nil
+(defvar-local chess-ics-handling-login nil
   "Non-nil if we are currently handling the ICS login sequence.")
-(make-variable-buffer-local 'chess-ics-handling-login)
 
-(defvar chess-ics-server-type 'FICS
+(defvar-local chess-ics-server-type 'FICS
   "The type of chss server we are about to connect too.
 Possible values are currently FICS (the default, and best supported)
 and ICC.")
-(make-variable-buffer-local 'chess-ics-server-type)
 
 (defcustom chess-ics-icc-datagrams '(22 23 26 33 50 51 56 110 111)
   "*A list of datagrams to request when connecting to ICC."
@@ -138,25 +131,23 @@ and ICC.")
 			 (const :tag "DG_POSITION_BEGIN2" 110)
 			 (const :tag "DG_PAST_MOVE" 111))))
 
-(defvar chess-ics-movelist-game-number nil
-  "If we are about to receive a movelist, this variable is set to the
-game number.")
-(make-variable-buffer-local 'chess-ics-movelist-game-number)
+(defvar-local chess-ics-movelist-game-number nil
+  "Number of the game whose movelist we are about to receive.
+If no movelist is expected, this is nil.")
 
-(defvar chess-ics-movelist-game nil
+(defvar-local chess-ics-movelist-game nil
   "If we are receiving a movelist, this variable is set to the game object.")
-(make-variable-buffer-local 'chess-ics-movelist-game)
 
-(defvar chess-ics-movelist-start-position chess-starting-position
+(defvar-local chess-ics-movelist-start-position chess-starting-position
   "The starting position to use upon receiving of a movelist.
 It is possible to configure certain servers to automatically send a
 style12 board before sending a movelist, to allow retrieval of
 the movelist for a non-standard game (one which does not start at the
 standard position).  In those cases, this variable should be set to nil.")
-(make-variable-buffer-local 'chess-ics-movelist-start-position)
 
 (defsubst chess-ics-send (string &optional buffer)
-  "Send STRING to the ICS server."
+  "Send STRING to the ICS server.
+BUFFER is the ICS process buffer, defaulting to the current buffer."
   (comint-send-string (get-buffer-process (or buffer (current-buffer)))
 		      (concat string "\n")))
 
@@ -223,7 +214,7 @@ standard position).  In those cases, this variable should be set to nil.")
 	      (chess-ics-send
 	       (format "level2settings=%s"
 		       (let ((str (make-string
-				   (1+ (apply 'max chess-ics-icc-datagrams))
+				   (1+ (apply #'max chess-ics-icc-datagrams))
 				   ?0)))
 			 (dolist (dg chess-ics-icc-datagrams str)
 			   (aset str dg ?1))))))
@@ -259,7 +250,7 @@ standard position).  In those cases, this variable should be set to nil.")
 	 (function
 	  (lambda ()
 	    (chess-ics-send
-	     (mapconcat 'identity
+	     (mapconcat #'identity
 			(cdr
 			 (or
 			  (assoc chess-ics-server chess-ics-initial-commands)
@@ -318,8 +309,7 @@ standard position).  In those cases, this variable should be set to nil.")
 					; to the game as if it were an engine game
 					; We just need (chess-engine-game nil) to return the game.
               (setq chess-engine-opponent-name (if (string= white chess-ics-handle) black white))
-              (setq chess-module-game (chess-ics-game game-number :White white :Black black))
-	      ))))
+              (setq chess-module-game (chess-ics-game game-number :White white :Black black))))))
    (cons "^<10>$" (function (lambda () (chess-ics-send "style 12\nrefresh"))))
    (cons "^Game \\([0-9]+\\): \\S-+ backs up \\([0-9]+\\).$"
 	 (function
@@ -430,13 +420,15 @@ standard position).  In those cases, this variable should be set to nil.")
 The car of each element is the regexp to try, and the cdr is a function
 to run whenever the regexp matches.")
 
-(defvar chess-ics-sessions nil
+(defvar-local chess-ics-sessions nil
   "A list of chess-sessions spawned from an Internet Chess Server connection.
 See `chess-ics-game'.")
-(make-variable-buffer-local 'chess-ics-sessions)
 
 (defun chess-ics-game (game-number &rest tags)
-  "Either create, or retrieve an existing game object with GAME-NUMBER."
+  "Either create, or retrieve an existing game object with GAME-NUMBER.
+TAGS is a list of alternating keywords and string values for the game
+tags; an existing game is updated with them.  If the first element of
+TAGS is t, only retrieve an existing game, never create a new one."
   (cl-assert (integerp game-number))
   (cl-assert (or (zerop (logand (length tags) 1)) (eq (car tags) t)))
   (or
@@ -484,6 +476,9 @@ See `chess-ics-game'.")
        game))))
 
 (defun chess-ics-game-destroy (game-number &rest tags)
+  "Destroy the session of the game with GAME-NUMBER.
+If TAGS, a list of alternating keywords and string values, is given,
+only destroy the game whose tags match them."
   (let ((sessions chess-ics-sessions)
 	last-session)
     (while sessions
@@ -517,6 +512,7 @@ See `chess-ics-game'.")
 	    sessions (cdr sessions)))))
 
 (defun chess-ics-handle-movelist-item ()
+  "Apply the moves of a movelist line just matched to the movelist game."
   ;; TBD: time taken per ply
   (let ((chess-engine-handling-event t)
 	(seq (string-to-number (match-string 1)))
@@ -597,9 +593,9 @@ See `chess-ics-game'.")
 		      (if (chess-pos-side-to-move position) 2 1))))
 	  (move (unless (string= (match-string 29) "none")
 		  (cl-case (aref (match-string 29) (1- (length (match-string 29))))
-			   (?+ (chess-pos-set-status position :check))
-			   (?# (chess-pos-set-status position :checkmate)
-			       (chess-pos-set-epd position 'ce 32767)))
+		    (?+ (chess-pos-set-status position :check))
+		    (?# (chess-pos-set-status position :checkmate)
+			(chess-pos-set-epd position 'ce 32767)))
 		  ;; jww (2002-04-30): what about stalemate?  do I need to
 		  ;; calculate this each time?
 		  (when nil
@@ -673,9 +669,8 @@ See `chess-ics-game'.")
 	  (forward-line -1)))
       t)))
 
-(defvar chess-ics-sought-parent-buffer nil
+(defvar-local chess-ics-sought-parent-buffer nil
   "Contains the buffer from which this seektable originates.")
-(make-variable-buffer-local 'chess-ics-sought-parent-buffer)
 
 (defun chess-ics-sought-accept (button)
   "Perform the action specified by a BUTTON."
@@ -710,6 +705,11 @@ See `chess-ics-game'.")
 
 (defun chess-ics-sought-add (id name rating rated time inc variant
 				ics-buffer cmd)
+  "Add a seek ad to the sought buffer, creating the buffer if needed.
+ID is the ad number, NAME and RATING describe the player, RATED tells
+whether the game is rated, TIME and INC are the time control, VARIANT
+is the game type, ICS-BUFFER is the ICS process buffer and CMD is the
+command that accepts the ad."
   (let ((inhibit-redisplay t))
     (with-current-buffer
 	(or (get-buffer chess-ics-sought-buffer-name)
@@ -733,6 +733,9 @@ See `chess-ics-game'.")
       (tabulated-list-revert))))
 
 (defun chess-ics-seeking (string)
+  "Look for Seek ad announcements in the output STRING.
+Add them to the sought list and return STRING without them.
+This function should be put on `comint-preoutput-filter-functions'."
   ;; jww (2008-09-02): we should use rx for this regular expression also
   (while (string-match
 	  (concat "[\n\r]+\\(\\S-+\\) (\\([0-9+ -]+\\)) seeking \\([a-z]\\S-+ \\)?\\([0-9]+\\) \\([0-9]+\\) \\(\\(un\\)?rated\\) \\([^(]*\\)(\"\\([^\"]+\\)\" to respond)\\s-*[\n\r]+"
@@ -757,7 +760,7 @@ See `chess-ics-game'.")
   string)
 
 (defun chess-ics-ads-removed (string)
-  "Look for Seek ad removal announcements in the output stream.
+  "Look for Seek ad removal announcements in the output STRING.
 This function should be put on `comint-preoutput-filter-functions'."
   (let (ids)
     (while (string-match
@@ -788,7 +791,11 @@ This function should be put on `comint-preoutput-filter-functions'."
 ;;;###autoload
 (defun chess-ics (server port &optional handle password-or-filename
 			 helper &rest helper-args)
-  "Connect to an Internet Chess Server."
+  "Connect to an Internet Chess Server.
+SERVER and PORT locate the server and HANDLE is the login name, by
+default \"guest\".  PASSWORD-OR-FILENAME is either the password or a
+file containing it.  If HELPER is non-nil, it is a program run with
+HELPER-ARGS to connect to the server instead."
   (interactive
    (let ((args (if (= (length chess-ics-server-list) 1)
 		   (car chess-ics-server-list)
@@ -806,7 +813,7 @@ This function should be put on `comint-preoutput-filter-functions'."
     (setq handle "guest"))
   (chess-message 'ics-connecting server)
   (let ((buf (if helper
-		 (apply 'make-comint "chess-ics" helper nil helper-args)
+		 (apply #'make-comint "chess-ics" helper nil helper-args)
 	       (make-comint "chess-ics" (cons server port)))))
     (chess-message 'ics-connected server)
     (set-buffer buf)
@@ -823,7 +830,7 @@ This function should be put on `comint-preoutput-filter-functions'."
 	  chess-engine-regexp-alist (copy-alist chess-ics-matcher-alist)
 	  comint-prompt-regexp "^[^%\n]*% *"
 	  comint-scroll-show-maximum-output t)
-    (add-hook 'comint-output-filter-functions 'chess-engine-filter t t)
+    (add-hook 'comint-output-filter-functions #'chess-engine-filter t t)
     (setq comint-preoutput-filter-functions
 	  '(chess-ics-ads-removed chess-ics-seeking))
     (let ((ntimes 50))
@@ -836,9 +843,12 @@ This function should be put on `comint-preoutput-filter-functions'."
 
 ;; See http://www.chessclub.com/resources/formats/formats.txt
 
-(defvar chess-icc-unprocessed nil)
+(defvar chess-icc-unprocessed nil
+  "Partial ICC datagram text received but not yet processed.")
 
 (defun chess-icc-datagram-handler (string)
+  "Handle the ICC datagram in STRING.
+Return the text to display in its place, if any."
   (if (not (string-match "^\\([0-9]+\\) \\(.*\\)$" string))
       (format "\nUnknown datagram format: %s\n" string)
     (let ((chess-engine-handling-event t)
@@ -924,6 +934,8 @@ This function should be put on `comint-preoutput-filter-functions'."
 	(format "\nIgnoring unhandled datagram DG%03d: %s\n" dg args))))))
 
 (defun chess-icc-preoutput-filter (string)
+  "Process the ICC datagrams in the output STRING and return the rest.
+Incomplete datagrams are kept in `chess-icc-unprocessed'."
   (if chess-icc-unprocessed
       (let ((string (concat chess-icc-unprocessed string)))
 	(if (string-match ")" string)
@@ -949,6 +961,7 @@ This function should be put on `comint-preoutput-filter-functions'."
       string)))
 
 (defun chess-ics-icc-preoutput-filter (string)
+  "Process the ICC datagrams in the output STRING and return the rest."
   (while (string-match "(\\([0-9]+\\) \\(.*?\\))" string)
     (let ((dg (string-to-number (match-string 1 string)))
 	  (args (match-string 2 string))
@@ -1039,6 +1052,7 @@ This function should be put on `comint-preoutput-filter-functions'."
   string)
 
 (defun chess-ics-handler (game event &rest args)
+  "Handle EVENT with ARGS for GAME, played on an ICS server."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize))
@@ -1093,7 +1107,7 @@ This function should be put on `comint-preoutput-filter-functions'."
       (chess-ics-send "resign" (chess-game-data game 'ics-buffer)))
 
      (t
-      (apply 'chess-network-handler game event args)))))
+      (apply #'chess-network-handler game event args)))))
 
 (provide 'chess-ics)
 

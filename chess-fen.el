@@ -64,7 +64,7 @@
   "^\\([bnrqkpBNRQKP1-8]*/?\\)+ [bw] \\(-\\|[KQkq]+\\) \\(-\\|[1-8]\\)")
 
 (defun chess-fen-to-pos (fen)
-  "Convert a FEN-like notation string to a chess position."
+  "Convert FEN, a FEN-like notation string, to a chess position."
   (cl-assert (stringp fen))
   (let ((i 0) (l (length fen))
 	(rank 0) (file 0) (c ?0)

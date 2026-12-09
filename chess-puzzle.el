@@ -63,11 +63,8 @@ it.  Useful if you have all of your puzzles in a single file."
   :type 'boolean
   :group 'chess-puzzle)
 
-(defvar chess-puzzle-indices nil)
-(defvar chess-puzzle-position nil)
-
-(make-variable-buffer-local 'chess-puzzle-indices)
-(make-variable-buffer-local 'chess-puzzle-position)
+(defvar-local chess-puzzle-indices nil)
+(defvar-local chess-puzzle-position nil)
 
 (chess-message-catalog 'english
 		       '((bad-game-read . "Error reading game at position %d")
@@ -90,9 +87,9 @@ Useful mostly if you use `chess-puzzle-autoload-file'."
                (file-name-as-directory def-file)
              def-file))))
   (setq chess-puzzle-default-file file)
-  (when (yes-or-no-p "Load a chess puzzle?: ")
+  (when (yes-or-no-p "Load a chess puzzle? ")
     (let ((chess-puzzle-autoload-file t))
-      (call-interactively 'chess-puzzle)))
+      (call-interactively #'chess-puzzle)))
   (message "chess-puzzle-default-file set to '%s'" file))
 
 ;;;###autoload
@@ -167,6 +164,7 @@ making it easy to go on to the next puzzle once you've solved one."
 	  (chess-game-run-hooks game 'orient))))))
 
 (defun chess-puzzle-show-solution ()
+  "Show the best move and predicted variation for the current puzzle."
   (interactive)
   (let ((game (chess-display-game nil)))
     (when game
@@ -181,8 +179,9 @@ making it easy to go on to the next puzzle once you've solved one."
 			       (chess-var-to-algebraic pv))
 		     "")))))))
 
-
 (defun chess-puzzle-handler (game display event &rest _args)
+  "Handle EVENT for GAME shown in DISPLAY.
+When a move ends the game, advance to the next puzzle."
   (if (and (eq event 'move)
 	   (chess-game-over-p game))
       (with-current-buffer display

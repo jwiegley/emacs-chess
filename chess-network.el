@@ -19,6 +19,11 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; A chess engine module that plays against a human opponent over a
+;; plain TCP connection, acting either as client or as server.
+
 ;;; Code:
 
 (require 'chess-common)
@@ -114,20 +119,23 @@
 			 (takeback-sent     . "Sent request to undo %d ply(s) to your opponent")))
 
 (defun chess-network-flatten-multiline (str)
+  "Return STR with every newline replaced by a vertical tab (ASCII 11)."
   (while (string-match "\n" str)
     (setq str (replace-match "\C-k" t t str)))
   str)
 
 (defun chess-network-parse-multiline (str)
+  "Return STR with every vertical tab (ASCII 11) replaced by a newline."
   (while (string-match "\C-k" str)
     (setq str (replace-match "\n" t t str)))
   str)
 
-(defvar chess-network-kind)
-(make-variable-buffer-local 'chess-network-kind)
+(defvar-local chess-network-kind nil)
 
 (defun chess-network-handler (game event &rest args)
-  "Initialize the network chess engine."
+  "Handle EVENT with ARGS for GAME in the network chess engine.
+On `initialize', ask whether to act as client or server and open the
+connection."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
@@ -233,7 +241,7 @@
       (chess-common-handler game 'flag-fell))
 
      (t
-      (apply 'chess-common-handler game event args)))))
+      (apply #'chess-common-handler game event args)))))
 
 (provide 'chess-network)
 

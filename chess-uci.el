@@ -30,7 +30,7 @@
 (require 'chess-polyglot)
 
 (defgroup chess-uci nil
-  "Customisations for Chess engines based on the UCI protocol"
+  "Customisations for Chess engines based on the UCI protocol."
   :group 'chess)
 
 (defvar chess-uci-long-algebraic-regexp "\\([a-h][1-8]\\)\\([a-h][1-8]\\)\\([nbrq]\\)?"
@@ -95,7 +95,9 @@ If conversion fails, this function fired an \\='illegal event."
 	  "\n"))
 
 (defun chess-uci-handler (game event &rest args)
-  "Default handler for UCI based engines."
+  "Handle EVENT with ARGS for GAME in a UCI based engine.
+This is the default handler for UCI engines; events not handled here
+are passed on to `chess-common-handler'."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
@@ -133,7 +135,7 @@ If conversion fails, this function fired an \\='illegal event."
 	  (chess-engine-send nil (concat (chess-uci-position game) "go\n")))))
 
      (t
-      (apply 'chess-common-handler game event args)))))
+      (apply #'chess-common-handler game event args)))))
 
 (provide 'chess-uci)
 

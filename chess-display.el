@@ -31,13 +31,16 @@
 (require 'chess-input)
 (require 'chess-random)
 
+(defvar chess-engine-handling-event)
+
 (defgroup chess-display nil
   "Common code used by chess displays."
   :group 'chess)
 
 (defcustom chess-display-popup t
-  "If non-nil (the default), popup displays whenever a significant event
-occurs."
+  "If non-nil (the default), popup displays on significant events.
+An event is significant when it is listed in
+`chess-display-momentous-events'."
   :type 'boolean
   :group 'chess-display)
 
@@ -117,31 +120,21 @@ See `mode-line-format' for syntax details."
 ;; User interface
 ;;
 
-(defvar chess-display-index)
-(defvar chess-display-move-text)
-(defvar chess-display-side-to-move)
-(defvar chess-display-perspective)
-(defvar chess-display-event-handler nil)
-(defvar chess-display-edit-mode nil)
-(defvar chess-display-index-positions nil)
-(defvar chess-display-last-selected nil)
-(defvar chess-display-highlighted-legal nil)
+(defvar-local chess-display-index nil)
+(defvar-local chess-display-move-text nil)
+(defvar-local chess-display-side-to-move nil)
+(defvar-local chess-display-perspective nil)
+(defvar-local chess-display-event-handler nil)
+(defvar-local chess-display-edit-mode nil)
+(defvar-local chess-display-index-positions nil)
+(defvar-local chess-display-last-selected nil)
+(defvar-local chess-display-highlighted-legal nil)
 
-(make-variable-buffer-local 'chess-display-index)
-(make-variable-buffer-local 'chess-display-move-text)
-(make-variable-buffer-local 'chess-display-side-to-move)
 (put 'chess-display-side-to-move 'risky-local-variable t)
-(make-variable-buffer-local 'chess-display-perspective)
-(make-variable-buffer-local 'chess-display-event-handler)
-(make-variable-buffer-local 'chess-display-edit-mode)
-(make-variable-buffer-local 'chess-display-index-positions)
-(make-variable-buffer-local 'chess-display-last-selected)
-(make-variable-buffer-local 'chess-display-highlighted-legal)
-
 
 (defvar chess-display-handling-event nil
-  "If non-nil, chess-display is already handling the event.  This variable
-is used to avoid reentrancy.")
+  "If non-nil, chess-display is already handling the event.
+This variable is used to avoid reentrancy.")
 
 (defvar chess-display-style)
 
@@ -175,9 +168,11 @@ of the board, if non-nil, the board is viewed from White's perspective."
 	      (chess-display-popup display))
 	  display))))
 
-(defalias 'chess-display-destroy 'chess-module-destroy)
+(defalias 'chess-display-destroy #'chess-module-destroy)
 
 (defun chess-display-clone (display style perspective)
+  "Create and pop up a new display of the game shown on DISPLAY.
+The new display uses STYLE and PERSPECTIVE.  Return the new display."
   (let ((new-display (chess-display-create (chess-display-game display)
 					   style perspective)))
     ;; the display will have already been updated by the `set-' calls,
@@ -191,6 +186,8 @@ of the board, if non-nil, the board is viewed from White's perspective."
 			     chess-display-perspective))
 
 (defun chess-display-set-perspective* (display perspective)
+  "Set PERSPECTIVE of DISPLAY without updating it.
+The buffer is erased, to force a complete redraw."
   (chess-with-current-buffer display
 			     (setq chess-display-perspective perspective
 				   chess-display-index-positions nil)
@@ -214,8 +211,8 @@ of the board, if non-nil, the board is viewed from White's perspective."
 			       (chess-game-set-data chess-module-game 'my-color t))
 			     (chess-display-set-index nil 0)))
 
-(defvar chess-display-edit-position nil)
-(make-variable-buffer-local 'chess-display-edit-position)
+(defvar-local chess-display-edit-position nil
+  "The position being edited when `chess-display-edit-mode' is active.")
 
 (defun chess-display-position (display)
   "Return the position currently viewed on DISPLAY."
@@ -225,6 +222,7 @@ of the board, if non-nil, the board is viewed from White's perspective."
 			       (chess-game-pos chess-module-game chess-display-index))))
 
 (defun chess-display-set-ply (display ply)
+  "Set the game of DISPLAY to consist of PLY only, and show it."
   (chess-with-current-buffer display
 			     (let ((chess-game-inhibit-events t))
 			       (chess-display-set-index nil 1))
@@ -233,6 +231,7 @@ of the board, if non-nil, the board is viewed from White's perspective."
 							      (chess-ply-next-pos ply))))))
 
 (defun chess-display-ply (display)
+  "Return the ply currently viewed on DISPLAY."
   (chess-with-current-buffer display
 			     (chess-game-ply chess-module-game chess-display-index)))
 
@@ -248,11 +247,14 @@ variation that was passed in."
 			     (chess-game-set-plies chess-module-game variation)))
 
 (defun chess-display-variation (display)
+  "Return the main variation of the game associated with DISPLAY."
   (chess-with-current-buffer display
 			     (chess-game-main-var chess-module-game)))
 
 (defun chess-display-set-game* (display game &optional index)
-  "Set the game associated with the given DISPLAY."
+  "Set the game associated with the given DISPLAY to GAME.
+The display is positioned at INDEX, or at the end of GAME if nil.
+Unlike `chess-display-set-game', GAME itself is used, not copied."
   (chess-with-current-buffer display
 			     (chess-module-set-game* display game)
 			     (chess-display-set-index nil (or index (chess-game-index game)))))
@@ -266,9 +268,11 @@ also view the same game."
 			     (chess-game-copy-game chess-module-game game)
 			     (chess-display-set-index nil (or index (chess-game-index game)))))
 
-(defalias 'chess-display-game 'chess-module-game)
+(defalias 'chess-display-game #'chess-module-game)
 
 (defun chess-display-clock-string ()
+  "Return a string with the remaining clock time of both players.
+Return nil if no clock information is available."
   (let ((white (chess-game-data chess-module-game 'white-remaining))
 	(black (chess-game-data chess-module-game 'black-remaining)))
     (unless (and white black)
@@ -284,6 +288,9 @@ also view the same game."
 		(/ (floor black) 60) (% (abs (floor black)) 60)))))
 
 (defun chess-display-set-index (display index)
+  "Ask the game of DISPLAY to show the position at INDEX.
+If INDEX is past the last ply of an unfinished game, request the
+next ply with the `forward' event."
   (chess-with-current-buffer display
 			     (if (not (or (not (integerp index))
 					  (< index 0)
@@ -294,6 +301,7 @@ also view the same game."
 				 (chess-game-run-hooks chess-module-game 'forward)))))
 
 (defun chess-display-set-index* (display index)
+  "Set the index of DISPLAY to INDEX and update its mode line data."
   (chess-with-current-buffer display
 			     (setq chess-display-index index
 				   chess-display-move-text
@@ -332,6 +340,7 @@ also view the same game."
 			     (force-mode-line-update)))
 
 (defsubst chess-display-index (display)
+  "Return the index of the ply currently viewed on DISPLAY."
   (chess-with-current-buffer display
 			     chess-display-index))
 
@@ -344,13 +353,13 @@ also view the same game."
 			     ;; and the loser's perspective gets changed causing his selected square
 			     ;; to produce an unrecognized piece error on the ensuing paint-move
 			     (setq chess-display-last-selected nil)
-			     
+
 			     (if (and popup chess-display-popup
 				      (chess-module-leader-p nil))
 				 (chess-display-popup nil))))
 
 (defun chess-display-redraw (&optional display)
-  "Just redraw the current display."
+  "Just redraw the current display, or DISPLAY if non-nil."
   (interactive)
   (chess-with-current-buffer display
 			     (let ((here (point)))
@@ -359,6 +368,8 @@ also view the same game."
 			       (goto-char here))))
 
 (defun chess-display-index-pos (display index)
+  "Return the buffer position of square INDEX on DISPLAY.
+The positions are computed once and cached."
   (chess-with-current-buffer display
 			     (unless chess-display-index-positions
 			       (setq chess-display-index-positions (make-vector 64 nil))
@@ -381,10 +392,12 @@ also view the same game."
 			     (aref chess-display-index-positions index)))
 
 (defun chess-display-highlight (display &rest args)
-  "Highlight the square at INDEX on the current position.
-The given highlighting MODE is used, or the default if the style you
-are displaying with doesn't support that mode.  `selected' is a mode
-that is supported by most displays, and is the default mode."
+  "Highlight squares on the current position of DISPLAY.
+ARGS is a list of square indices and highlighting modes; each index
+is highlighted using the last mode preceding it.  A mode is a
+symbol or a color string; if the display style does not support
+that mode, the default is used.  `:selected' is a mode that is
+supported by most displays, and is the default mode."
   (chess-with-current-buffer display
 			     (let ((mode :selected))
 			       (dolist (arg args)
@@ -393,52 +406,56 @@ that is supported by most displays, and is the default mode."
 				   (funcall chess-display-event-handler 'highlight arg mode))))))
 
 (defsubst chess-display-highlight-move (display ply color)
-  "Highlight the source and target squares of PLY in COLOR."
+  "Highlight the source and target squares of PLY in COLOR on DISPLAY."
   (chess-display-highlight display color
                            (chess-ply-source ply)
                            (chess-ply-target ply)))
 
 (defsubst chess-display-unhighlight-move (display ply)
-  "Unhighlight the source and target squares of PLY."
+  "Unhighlight the source and target squares of PLY on DISPLAY."
   (chess-display-highlight display :unselected
                            (chess-ply-source ply)
                            (chess-ply-target ply)))
 
 (defun chess-display-highlight-last-move (display &optional ply)
+  "Highlight the last move on DISPLAY, or PLY if non-nil.
+Do nothing unless `chess-display-highlight-last-move' is non-nil."
   (if chess-display-highlight-last-move
       (let ((last-ply (or ply (chess-game-ply chess-module-game
                                               (1- (chess-display-index display))))))
         (chess-display-highlight-move display last-ply chess-display-last-move-color))))
 
 (defun chess-display-unhighlight-move-before-last (display)
+  "Unhighlight the move made before the last one on DISPLAY."
   (let* ((before-last (- (chess-game-index chess-module-game) 2))
          (last-ply (chess-game-ply chess-module-game before-last)))
     (if last-ply (chess-display-unhighlight-move display last-ply))))
 
 (defsubst chess-display-highlight-square (display index)
+  "Highlight the square at INDEX on DISPLAY as selected."
   (chess-display-highlight display :selected index))
 
 (defsubst chess-display-unhighlight-square (display index)
-  (chess-display-highlight display :unselected index)
-  )
+  "Remove the highlighting of the square at INDEX on DISPLAY."
+  (chess-display-highlight display :unselected index))
 
 (defsubst chess-display-highlight-legal (display pos)
-  "Highlight all legal move targets from POS."
+  "Highlight on DISPLAY all legal move targets from square POS."
   (if chess-display-highlight-legal
       (dolist (ply (chess-legal-plies (chess-display-position display)
                                       :index pos))
-        (let ((square (chess-ply-target ply)))
-          (setq chess-display-highlighted-legal (nconc chess-display-highlighted-legal (list square)))
-          (chess-display-highlight display chess-display-legal-move-color square)))))
+        (let ((target (chess-ply-target ply)))
+          (setq chess-display-highlighted-legal (nconc chess-display-highlighted-legal (list target)))
+          (chess-display-highlight display chess-display-legal-move-color target)))))
 
 (defsubst chess-display-unhighlight-legal (display)
-  "Unhighlight all legal move targets from POS."
-  (dolist (square chess-display-highlighted-legal)
-    (chess-display-highlight display :unselected square))
-  (setq chess-display-highlighted-legal nil)
-  )
+  "Unhighlight all highlighted legal move targets on DISPLAY."
+  (dolist (target chess-display-highlighted-legal)
+    (chess-display-highlight display :unselected target))
+  (setq chess-display-highlighted-legal nil))
 
 (defun chess-display-highlight-passed-pawns (&optional display)
+  "Highlight the passed pawns of both sides on DISPLAY."
   (interactive)
   (mapc
    (lambda (index) (chess-display-highlight display index :selected))
@@ -447,6 +464,7 @@ that is supported by most displays, and is the default mode."
     (chess-pos-passed-pawns (chess-display-position display) nil))))
 
 (defun chess-display-paint-move (display ply)
+  "Redraw on DISPLAY the squares changed by PLY."
   (chess-with-current-buffer display
 			     (chess-display-unhighlight-move-before-last nil)
 			     (chess-display-unhighlight-legal nil)
@@ -486,8 +504,7 @@ that is supported by most displays, and is the default mode."
 						(chess-display-index-pos nil (chess-pos-en-passant position))
 						?  (chess-pos-en-passant position))))
 				   (setq ch (cddr ch)))))
-			     (chess-display-highlight-last-move display ply)
-			     ))
+			     (chess-display-highlight-last-move display ply)))
 
 (chess-message-catalog 'english
 		       '((not-your-move . "It is not your turn to move")
@@ -503,7 +520,7 @@ Basically, it means we are playing, not editing or reviewing."
        (not chess-display-edit-mode)))
 
 (defsubst chess-display-pre-move-data ()
-  "Returns pre-move-data if pre-move pending"
+  "Return the pre-move data if a pre-move is pending."
   (car (chess-game-get-hook-data
         chess-module-game
         'chess-display-pre-move-handler)))
@@ -518,6 +535,8 @@ Basically, it means we are playing, not editing or reviewing."
       t)))
 
 (defun chess-display-pre-move-handler (game display-changes event &rest _args)
+  "Perform the pending pre-move in GAME when EVENT is `pre-move'.
+DISPLAY-CHANGES is a cons of the display and the changes of the move."
   (when (eq event 'pre-move)
     (let* ((display (car display-changes))
            (changes (cdr display-changes))
@@ -525,10 +544,9 @@ Basically, it means we are playing, not editing or reviewing."
            (coord (cadr changes)))
       (chess-with-current-buffer display (chess-display-quit-pre-move))
       (let ((verify (chess-display-verify-then-move display game last-sel coord)))
-        (unless (null verify)
-          (message verify)
-          (chess-display-highlight-last-move display)
-	  )))))
+        (when verify
+          (message "%s" verify)
+          (chess-display-highlight-last-move display))))))
 
 (defun chess-display-move (display ply &optional _prev-pos _pos)
   "Move a piece on DISPLAY, by applying the given PLY.
@@ -596,7 +614,10 @@ If only START is given, it must be in algebraic move notation."
 
 (defun chess-display-popup-in-frame (height width font
 					    &optional display no-minibuffer)
-  "Popup the given DISPLAY, so that it's visible to the user."
+  "Popup the current buffer in a frame, so that it's visible to the user.
+If no frame shows it yet, create one with HEIGHT, WIDTH and FONT on
+the X DISPLAY.  If NO-MINIBUFFER is non-nil, the frame has no
+minibuffer."
   (let ((window (get-buffer-window (current-buffer) t)))
     (if window
 	(let ((frame (window-frame window)))
@@ -635,6 +656,7 @@ called."
 
 (defun chess-display-handler (game event &rest args)
   "This display module presents a standard chessboard.
+Handle EVENT for GAME, with ARGS as the event arguments.
 See `chess-display-type' for the different kinds of displays."
   (unless chess-display-handling-event
     (if (eq event 'initialize)
@@ -819,12 +841,13 @@ The key bindings available in this mode are:
   (chess-display-set-perspective nil (not chess-display-perspective)))
 
 (defun chess-display-set-from-fen (fen)
-  "Send the current board configuration to the user."
+  "Set the current board configuration from the FEN string."
   (interactive "sSet from FEN string: ")
   (chess-display-set-position nil (chess-fen-to-pos fen)))
 
 (defun chess-display-kill-board (&optional arg)
-  "Send the current board configuration to the user."
+  "Copy the current board configuration to the kill ring as FEN.
+With prefix ARG, copy the whole game as PGN instead."
   (interactive "P")
   (let ((select-enable-clipboard t)
 	(game chess-module-game))
@@ -875,14 +898,15 @@ The key bindings available in this mode are:
 
 (defvar chess-display-search-direction nil)
 (defvar chess-current-display nil)
-(defvar chess-display-previous-index nil)
-
-(make-variable-buffer-local 'chess-display-previous-index)
+(defvar-local chess-display-previous-index nil)
 
 (chess-message-catalog 'english
 		       '((san-not-found . "Could not find a matching move")))
 
 (defun chess-display-search (&optional reset again)
+  "Search the game for a move matching the minibuffer contents.
+If RESET is non-nil, start from the index where the search began.
+If AGAIN is non-nil, search for the next match."
   (interactive)
   (let ((str (concat "\\`" (minibuffer-contents)))
 	limit index)
@@ -911,20 +935,25 @@ The key bindings available in this mode are:
 	(chess-error 'san-not-found)))))
 
 (defun chess-display-search-again ()
+  "Search for the next matching move."
   (interactive)
   (chess-display-search nil t))
 
 (defun chess-display-search-key ()
+  "Insert the typed character and search again."
   (interactive)
-  (call-interactively 'self-insert-command)
+  (call-interactively #'self-insert-command)
   (chess-display-search))
 
 (defun chess-display-search-delete ()
+  "Delete the last character and search again."
   (interactive)
-  (call-interactively 'delete-backward-char)
+  (call-interactively #'delete-backward-char)
   (chess-display-search t))
 
 (defun chess-display-search-backward (&optional direction)
+  "Search backward through the game for a move in algebraic notation.
+If DIRECTION is non-nil, search forward instead."
   (interactive)
   (setq chess-display-previous-index chess-display-index)
   (condition-case nil
@@ -936,6 +965,7 @@ The key bindings available in this mode are:
      (chess-display-set-index nil chess-display-previous-index))))
 
 (defun chess-display-search-forward ()
+  "Search forward through the game for a move in algebraic notation."
   (interactive)
   (chess-display-search-backward t))
 
@@ -951,15 +981,18 @@ The key bindings available in this mode are:
       (chess-module-destroy nil)))
 
 (defun chess-display-annotate ()
+  "Switch to the annotations of the current game."
   (interactive)
   (chess-game-run-hooks chess-module-game 'switch-to-annotations))
 
 (defun chess-display-chat ()
+  "Switch to the chat buffer of the current game."
   (interactive)
   (chess-game-run-hooks chess-module-game 'switch-to-chat))
 
 (defun chess-display-manual-move (move)
-  "Move a piece manually, using chess notation."
+  "Move a piece manually, using chess notation.
+MOVE is a string in algebraic notation."
   (interactive
    (list (read-string
 	  (format "%s(%d): "
@@ -974,6 +1007,7 @@ The key bindings available in this mode are:
 (defvar chess-images-separate-frame)
 
 (defun chess-display-remote (display)
+  "Display this game on the X server DISPLAY."
   (interactive "sDisplay this game on X server: ")
   (require 'chess-images)
   (let ((chess-images-separate-frame display))
@@ -981,6 +1015,7 @@ The key bindings available in this mode are:
 			 chess-display-perspective)))
 
 (defun chess-display-duplicate (style)
+  "Create a new display of this game using STYLE."
   (interactive
    (list (concat "chess-"
 		 (read-from-minibuffer "Create new display using style: "))))
@@ -1010,36 +1045,42 @@ The key bindings available in this mode are:
   (chess-game-run-hooks chess-module-game 'match))
 
 (defun chess-display-accept ()
+  "Accept the opponent's offer."
   (interactive)
   (if (chess-display-active-p)
       (chess-game-run-hooks chess-module-game 'accept)
     (ding)))
 
 (defun chess-display-decline ()
+  "Decline the opponent's offer."
   (interactive)
   (if (chess-display-active-p)
       (chess-game-run-hooks chess-module-game 'decline)
     (ding)))
 
 (defun chess-display-retract ()
+  "Retract the offer made to the opponent."
   (interactive)
   (if (chess-display-active-p)
       (chess-game-run-hooks chess-module-game 'retract)
     (ding)))
 
 (defun chess-display-call-flag ()
+  "Claim a win because the opponent's time is out."
   (interactive)
   (if (chess-display-active-p)
       (chess-game-run-hooks chess-module-game 'call-flag)
     (ding)))
 
 (defun chess-display-force ()
+  "Send the `force' event to the modules of the current game."
   (interactive)
   (if (chess-display-active-p)
       (chess-game-run-hooks chess-module-game 'force)
     (ding)))
 
 (defun chess-display-check-autosave ()
+  "Offer to resume the game from the autosave file."
   (interactive)
   (if (chess-display-active-p)
       (chess-game-run-hooks chess-module-game 'check-autosave)
@@ -1072,7 +1113,8 @@ The key bindings available in this mode are:
     (ding)))
 
 (defun chess-display-undo (count)
-  "Abort the current game."
+  "Request to undo COUNT plies of the current game.
+Without a prefix argument, undo back to the last move of the user."
   (interactive "P")
   (if (chess-display-active-p)
       (progn
@@ -1106,37 +1148,41 @@ The key bindings available in this mode are:
                                        (buffer-live-p (cdr cell))
                                        (cdr cell))))
                                (chess-game-hooks chess-game))))))
-	     (call-interactively lb-command))))
+      (call-interactively lb-command))))
 
 (chess-message-catalog 'english
 		       '((return-to-current . "Use '>' to return to the current position")))
 
 (defun chess-display-set-current (dir)
   "Change the currently displayed board.
-Direction may be - or +, to move forward or back, or t or nil to jump
+DIR may be - or +, to move back or forward, or t or nil to jump
 to the end or beginning."
   (let ((index (cond ((eq dir ?-) (1- chess-display-index))
 		     ((eq dir ?+) (1+ chess-display-index))
 		     ((eq dir t) nil)
-		     ((eq dir nil) 0))))
+		     ((null dir) 0))))
     (chess-display-set-index
      nil (or index (chess-game-index chess-module-game)))
     (unless (chess-display-active-p)
       (chess-message 'return-to-current))))
 
 (defun chess-display-move-backward ()
+  "Show the previous position of the game."
   (interactive)
   (chess-display-set-current ?-))
 
 (defun chess-display-move-forward ()
+  "Show the next position of the game."
   (interactive)
   (chess-display-set-current ?+))
 
 (defun chess-display-move-first ()
+  "Show the starting position of the game."
   (interactive)
   (chess-display-set-current nil))
 
 (defun chess-display-move-last ()
+  "Show the current position of the game."
   (interactive)
   (chess-display-set-current t))
 
@@ -1203,6 +1249,7 @@ to the end or beginning."
   (chess-message 'editing-directly))
 
 (defun chess-display-end-edit-mode ()
+  "Leave edit mode and restore the normal key bindings."
   (setq chess-display-edit-mode nil)
   (funcall chess-display-event-handler 'end-edit)
   (use-local-map chess-display-mode-map))
@@ -1233,7 +1280,8 @@ to the end or beginning."
     (chess-display-update nil)))
 
 (defun chess-display-set-piece (&optional piece)
-  "Set the piece under point to command character, or space for clear."
+  "Set the piece under point to PIECE, or to the command character.
+A space character clears the square."
   (interactive)
   (if (or (null piece) (characterp piece))
       (let ((index (get-text-property (point) 'chess-coord)))
@@ -1242,18 +1290,11 @@ to the end or beginning."
 	(funcall chess-display-event-handler 'draw-square
 		 (point) (or piece last-command-event) index))))
 
-(unless (fboundp 'event-window)
-  (defalias 'event-point 'ignore))
-
 (defun chess-display-mouse-set-piece (event)
-  "Select the piece the user clicked on."
+  "Set the piece on the square clicked on with mouse EVENT."
   (interactive "e")
-  (if (fboundp 'event-window)		; XEmacs
-      (progn
-	(set-buffer (window-buffer (event-window event)))
-	(and (event-point event) (goto-char (event-point event))))
-    (set-buffer (window-buffer (posn-window (event-start event))))
-    (goto-char (posn-point (event-start event))))
+  (set-buffer (window-buffer (posn-window (event-start event))))
+  (goto-char (posn-point (event-start event)))
   (let ((pieces (if (memq (car event) '(down-mouse-3 mouse-3))
 		    '("Set black piece"
 		      ("Pieces"
@@ -1285,8 +1326,9 @@ to the end or beginning."
 			 (piece-immobile . "That piece cannot move now")))
 
 (defun chess-display-verify-then-move (display game last-sel coord)
-  "Refactored verify-then-move for normal and pre-moves.
-   Return error string or nil if no errors"
+  "Verify and make the move of DISPLAY for GAME, for moves and pre-moves.
+The move goes from the square in LAST-SEL to COORD.  Return an error
+string, or nil if there were no errors."
   (let* ((position (chess-display-position display))
          (my-color (chess-game-data game 'my-color))
          (is-pre-move (not (eq my-color (chess-game-side-to-move game))))
@@ -1307,10 +1349,10 @@ to the end or beginning."
                    (and (> t-piece ?a)
                         (> s-piece ?a))))
           (chess-string 'cannot-mount)
-        
+
         (if (not (eq my-color (< s-piece ?a)))
             (chess-string 'wrong-color)
-          
+
           (if (null (setq ply (chess-ply-create position nil
                                                 (cdr last-sel)
                                                 coord)))
@@ -1320,8 +1362,7 @@ to the end or beginning."
                   (chess-display-move display ply)
                   nil)
               (error
-               (error-message-string err))))))))
-  )
+               (error-message-string err)))))))))
 
 (defun chess-display-select-piece ()
   "Select the piece under the cursor.
@@ -1347,7 +1388,7 @@ Clicking once on a piece selects it; then click on the target location."
                        (chess-display-highlight-last-move nil)
                        (if (/= (point) from-point)
                            (let ((verify (chess-display-verify-then-move nil chess-module-game last-sel coord)))
-                             (unless (null verify)
+                             (when verify
                                (throw 'message verify))))))
                     (t (let ((piece (chess-pos-piece position coord)))
                          (cond
@@ -1371,20 +1412,15 @@ Clicking once on a piece selects it; then click on the target location."
                          (setq chess-display-last-selected (cons (point) coord))
                          (chess-display-highlight-square nil coord)
                          (if (not chess-display-edit-mode)
-                             (chess-display-highlight-legal nil coord))
-                         )))))
+                             (chess-display-highlight-legal nil coord)))))))
       (if (stringp message)
-          (message message)))))
+          (message "%s" message)))))
 
 (defun chess-display-mouse-select-piece (event)
-  "Select the piece the user clicked on."
+  "Select the piece the user clicked on with mouse EVENT."
   (interactive "e")
-  (if (featurep 'xemacs)
-      (progn
-	(set-buffer (window-buffer (event-window event)))
-	(and (event-point event) (goto-char (event-point event))))
-    (set-buffer (window-buffer (posn-window (event-end event))))
-    (goto-char (posn-point (event-end event))))
+  (set-buffer (window-buffer (posn-window (event-end event))))
+  (goto-char (posn-point (event-end event)))
   (chess-display-select-piece))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1392,9 +1428,11 @@ Clicking once on a piece selects it; then click on the target location."
 ;; Maintain a face cache for given color strings
 ;;
 
-(defvar chess-display-face-cache '((t . t)))
+(defvar chess-display-face-cache '((t . t))
+  "Alist mapping color strings to their highlighting faces.")
 
 (defun chess-display-get-face (color)
+  "Return a highlighting face with background COLOR."
   (or (cdr (assoc color chess-display-face-cache))
       (let ((face (make-face 'chess-display-highlight)))
         ;; copying an already made face to the cache with new color

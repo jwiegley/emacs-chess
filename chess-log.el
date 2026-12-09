@@ -26,8 +26,9 @@
   :group 'chess)
 
 (defun chess-log (&rest args)
+  "Format ARGS with `format' and append the result to *Chess Log*."
   (with-current-buffer (get-buffer-create "*Chess Log*")
-    (insert (apply 'format args) ?\n)))
+    (insert (apply #'format args) ?\n)))
 
 (provide 'chess-log)
 

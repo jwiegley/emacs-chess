@@ -19,6 +19,10 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;; Announce the opponent's moves verbally, using festival when available.
+
 ;;; Code:
 
 (require 'chess-game)
@@ -47,7 +51,8 @@
     (?b . bishop)
     (?n . knight)
     (?r . rook)
-    (?p . pawn)))
+    (?p . pawn))
+  "Alist mapping piece characters to their message catalog symbols.")
 
 (autoload 'festival-start-process "festival")
 (autoload 'festival-kill-process "festival")
@@ -65,10 +70,13 @@ with the string to announce each time.  The third is called to
 shutdown the announcer process, if necessary.")
 
 (defsubst chess-piece-name (char)
+  "Return the spoken name of the piece CHAR."
   (chess-string (cdr (assq (downcase char)
 			   chess-announce-names))))
 
 (defun chess-announce-handler (game event &rest args)
+  "Handle EVENT for GAME by announcing the opponent's moves.
+For the `kibitz' event, the first element of ARGS is announced."
   (cond
    ((eq event 'initialize)
     (funcall (nth 0 chess-announce-functions))
@@ -129,7 +137,7 @@ shutdown the announcer process, if necessary.")
     (funcall (nth 1 chess-announce-functions) (car args)))))
 
 (defun chess-announce-festival (text)
-  "Announce the given text using festival.
+  "Announce the given TEXT using festival.
 This is less efficient than festival.el, which should be installed if
 possible.  Debian installs it automatically when you apt-get install
 festival."

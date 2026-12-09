@@ -37,14 +37,15 @@
 		       '((failed-load     . "Failed to load game %d from ChessDB")
 			 (failed-find-end . "Failed to locate end of game %d in ChessDB")))
 
-(defvar chess-scid-process)
-
-(make-variable-buffer-local 'chess-scid-process)
+(defvar-local chess-scid-process nil)  ; Process running tcscid for this buffer.
 
 (defsubst chess-scid-send (string)
+  "Send STRING, followed by a newline, to the SCID process."
   (process-send-string chess-scid-process (concat string "\n")))
 
 (defun chess-scid-get-result (command)
+  "Send COMMAND to the SCID process and return its output as a string.
+The output is removed from the current buffer afterwards."
   (let ((here (point-max)) (iterations 10))
     (chess-scid-send command)
     (accept-process-output chess-scid-process)
@@ -60,6 +61,9 @@
       (erase-buffer))))
 
 (defun chess-scid-handler (event &rest args)
+  "Handle database EVENT with ARGS for a SCID database.
+On `open', start tcscid on the database file in ARGS and return the
+process buffer, or nil on failure."
   (cond
    ((eq event 'open)
     (let* ((db-file (if (string-match "\\.sg3\\'" (car args))

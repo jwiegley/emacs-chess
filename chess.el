@@ -5,10 +5,9 @@
 ;; Author: John Wiegley <johnw@gnu.org>
 ;; Maintainer: Mario Lang <mlang@delysid.org>
 ;; Version: 2.0.1
-;; Package-Requires: ((emacs "24.1"))
+;; Package-Requires: ((emacs "26.1"))
 ;; Keywords: games
 ;; URL: https://github.com/jwiegley/emacs-chess
-;; Compatibility: Emacs24
 
 ;; This program is free software; you can redistribute it and/or modify
 ;; it under the terms of the GNU General Public License as published by
@@ -137,6 +136,9 @@ available."
 	("(\\(chess-with-current-buffer\\)\\>" 1 font-lock-keyword-face))))
 
 (defun chess--create-display (module game my-color disable-popup)
+  "Create a display of type MODULE for GAME, seen from MY-COLOR.
+If DISABLE-POPUP is non-nil, the display will not pop up on updates.
+Return the display, or nil if it could not be created."
   (let ((display (chess-display-create game module my-color)))
     (when display
       (chess-game-set-data game 'my-color my-color)
@@ -145,7 +147,10 @@ available."
       display)))
 
 (defun chess--create-engine (module game response-handler ctor-args)
-  (let ((engine (apply 'chess-engine-create module game
+  "Create an engine of type MODULE for GAME and tell it we are ready.
+RESPONSE-HANDLER and CTOR-ARGS are passed to `chess-engine-create'.
+Return the engine, or nil if it could not be created."
+  (let ((engine (apply #'chess-engine-create module game
 		       response-handler ctor-args)))
     (when engine
       ;; for the sake of engines which are ready to play now, and
@@ -185,7 +190,10 @@ If an element of MODULE-LIST is a sublist, treat it as alternatives."
 			&rest engine-ctor-args)
   "Start a game of chess, playing against ENGINE (a module name).
 With prefix argument, prompt for the engine to play against.
-Otherwise use `chess-default-engine' to determine the engine."
+Otherwise use `chess-default-engine' to determine the engine.
+If DISABLE-POPUP is non-nil, do not pop up the display.
+ENGINE-RESPONSE-HANDLER and ENGINE-CTOR-ARGS are passed to the engine
+constructor."
   (interactive
    (list
     (if current-prefix-arg
@@ -208,7 +216,7 @@ Otherwise use `chess-default-engine' to determine the engine."
 					'chess--create-display
 					game my-color disable-popup))
     (when (car objects)
-      (mapc 'chess-display-update objects)
+      (mapc #'chess-display-update objects)
       (chess-module-set-leader (car objects))
       (unless disable-popup
 	(chess-display-popup (car objects))))
@@ -232,11 +240,12 @@ Otherwise use `chess-default-engine' to determine the engine."
     objects))
 
 ;;;###autoload
-(defalias 'chess-session 'chess)
+(defalias 'chess-session #'chess)
 
 ;;;###autoload
 (defun chess-create-display (perspective &optional modules-too)
   "Create a display, letting the user's customization decide the style.
+The display is shown from PERSPECTIVE (t for white, nil for black).
 If MODULES-TOO is non-nil, also create and associate the modules
 listed in `chess-default-modules'."
   (if modules-too

@@ -57,22 +57,18 @@
 			 (chess-message 'opponent-says
 					(match-string 0))))))))
 
-(defvar chess-irc-process)
-(defvar chess-irc-engine)
-(defvar chess-irc-opponent)
-(defvar chess-irc-working nil)
-(defvar chess-irc-last-pos nil)
-(defvar chess-irc-use-ctcp nil)
-
-(make-variable-buffer-local 'chess-irc-process)
-(make-variable-buffer-local 'chess-irc-engine)
-(make-variable-buffer-local 'chess-irc-opponent)
-(make-variable-buffer-local 'chess-irc-working)
-(make-variable-buffer-local 'chess-irc-last-pos)
-(make-variable-buffer-local 'chess-irc-use-ctcp)
+(defvar-local chess-irc-process nil)
+(defvar-local chess-irc-engine nil)
+(defvar-local chess-irc-opponent nil)
+(defvar-local chess-irc-working nil)
+(defvar-local chess-irc-last-pos nil)
+(defvar-local chess-irc-use-ctcp nil)
 
 (defun chess-irc-handler (game event &rest args)
-  "This is an example of a generic transport engine."
+  "Handle EVENT with ARGS for GAME, using IRC as the transport.
+Connect to `chess-irc-server' on `initialize' and send moves as
+private messages to the opponent.  Other events are passed to
+`chess-network-handler'."
   (unless chess-engine-handling-event
     (cond
      ((eq event 'initialize)
@@ -113,10 +109,13 @@
 			     (format "PRIVMSG %s :%s\n"
 				     chess-irc-opponent (car args)))))
      (t
-      (apply 'chess-network-handler game event args)))))
+      (apply #'chess-network-handler game event args)))))
 
 ;; This filter translates IRC syntax into basic chess-network protocol
 (defun chess-irc-filter (proc string)
+  "Insert STRING from PROC and submit chess messages to the engine.
+Only private messages sent to `chess-irc-nick' by the current
+opponent are passed on, with any CTCP CHESS wrapper removed."
   (let ((buf (process-buffer proc)))
     (when (buffer-live-p buf)
       (with-current-buffer buf
